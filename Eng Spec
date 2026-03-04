@@ -1,0 +1,63 @@
+Engineering Specification: PhotoTidy (v1.0)
+1. Tech Stack & Architectural Mandates
+Language: Swift 6 (Strict Concurrency enabled with async/await). No legacy completion handlers to prevent race conditions.
+
+UI Framework: 100% SwiftUI. It natively supports Dynamic Type (automatically scaling text), which is a hard requirement since "Grandpa Joe" likely has his iPhone text size set to 150%.
+
+Architecture Pattern: MVVM (Model-View-ViewModel) using ObservableObject. Keeps business logic testable and strictly isolated from the UI.
+
+Backend: NONE. We process everything locally. This is our biggest marketing asset: "We never upload your photos to our servers because we don't have any."
+
+2. Technical Implementation by Feature
+A. Frictionless Onboarding & Auth
+
+Apple Photos: Request .readWrite access via PHPhotoLibrary.
+
+Junior Guardrail: Handle the iOS .limited permission state gracefully. If they only give us access to 5 photos, our UI must gently guide them to the iOS Settings app to grant full access, rather than silently failing.
+
+Google Auth: Use the official GoogleSignIn iOS SDK. Store the OAuth tokens securely in the iOS Keychain (Never in UserDefaults). Google Sign In is OPTIONAL — the UI must clearly communicate this is only needed if the user also wants to back up to Google Photos.
+
+B. The "Double Vision" Duplicate Remover (High Risk)
+
+The Trap: If juniors try to load 50,000 photos into memory to compare pixels, the iOS jetsam daemon will instantly crash the app (Out-Of-Memory crash).
+
+Exact Duplicates (The Fast Pass): Bucket photos by metadata hashes: creationDate (truncated to the second) + pixelWidth + pixelHeight. This is O(N), runs in milliseconds, and catches 95% of exact duplicates without loading a single image.
+
+Near-Duplicates (The Vision Pass): For burst photos or edits, we use Apple's native Vision framework to generate a lightweight mathematical "Feature Print" via the Neural Engine. This logic lives in a dedicated SimilarityEngine actor for thread-safe concurrency isolation.
+
+C. The Ecosystem Bridge
+
+Apple -> Google: Fetch the raw byte data of a PHAsset, use the Google Photos API /v1/uploads endpoint to get an upload token, then call /v1/mediaItems:batchCreate.
+
+Native Sharing: Pass the items directly to SwiftUI's ShareLink. iOS natively populates this with the user's family iMessage threads and Shared Albums, building instant trust.
+
+D. ⚠️ The Google Photos API Trap
+
+The Google Photos REST API strictly prohibits third-party apps from deleting media items. We cannot send a "delete" command to Google's servers.
+
+Our V1 Pivot: We restrict the Duplicate Remover and "Heavy Lifter" features strictly to the local Apple PHPhotoLibrary. We position Google Photos purely as the "Backup Bridge" ("Copy my photos to Google safely"). This keeps V1 tightly scoped and mathematically guarantees we won't accidentally delete someone's Google cloud backup.
+
+3. Force Multiplier Code Snippets (For the Team)
+Seniors: Review these patterns. Juniors: Use these exactly. They solve the three most complex technical hurdles and ensure UI/Memory safety.
+
+Snippet 1: Smart Near-Duplicate Detection (Vision Framework)
+
+Why this matters: Runs on the device's Neural Engine. It's blazing fast, preserves battery, and prevents downloading full-res images into RAM. Lives in SimilarityEngine actor.
+
+Snippet 2: Space Saver Engine
+
+Why this matters: Querying file sizes is tricky. If you fetch the data the wrong way, iOS will attempt to download a 5GB video from iCloud just to weigh it. We use KVC metadata instead. Lives in SpaceSaverEngine actor with TaskGroup concurrency.
+
+Snippet 3: Safe Native Deletion (Trust Mode)
+
+Why this matters: Handing deletion off to the OS completely removes our liability and simplifies the codebase. Lives in DeletionEngine.
+
+4. UI / UX Non-Negotiables for the Target Demographic
+
+No Mystery Meat Navigation: Avoid icon-only buttons. The trash can icon must always be accompanied by the explicit word "Delete".
+
+Massive Hit Targets: Minimum button size of 60x60pt.
+
+Tactile Reassurance: Every destructive action or completed scan must trigger a haptic pulse (UIImpactFeedbackGenerator(style: .medium)). Physical feedback builds physical trust in older adults.
+
+Human-Readable Metrics: When displaying space saved, use iOS's native ByteCountFormatter, but also translate it into conversational UI: "Deleting these videos will save enough space for roughly ((bytes / 3_000_000)) new photos!"
