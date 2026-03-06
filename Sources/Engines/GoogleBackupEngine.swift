@@ -2,10 +2,17 @@ import Foundation
 import Photos
 import GoogleSignIn
 import UIKit
-import SafariServices
 
 /// Handles bidirectional photo transfers between Apple Photos and Google Photos.
 /// Google Photos API strictly prohibits deletion — transfers are always copies.
+///
+/// Auth architecture:
+/// - Upload (Apple → Google): Requires Google Sign-In with `photoslibrary.appendonly` scope.
+///   Sign-in is triggered lazily on first upload attempt, not during onboarding.
+/// - Download (Google → Apple via Picker API): Uses deep-link routing to the native Google
+///   Photos app (or Safari fallback). Requires `photospicker.mediaitems.readonly` scope.
+/// - Download (Google → Apple via PHPicker): Uses the OS-native PHPickerViewController.
+///   Requires NO Google Sign-In at all — Google Photos acts as a Cloud Media Provider.
 @MainActor
 class GoogleBackupEngine: ObservableObject {
     
@@ -14,8 +21,9 @@ class GoogleBackupEngine: ObservableObject {
         case uploading(current: Int, total: Int)
         case downloading(current: Int, total: Int)
         case completed(successCount: Int, failCount: Int)
-        case pickingPhotos          // User is selecting in the Google Photos picker
+        case pickingPhotos          // User is selecting in the Google Photos picker (deep-linked)
         case loadingSelection       // Polling/loading the user's selection
+        case signingIn              // Google Sign-In in progress
         case error(String)
         
         static func == (lhs: BackupState, rhs: BackupState) -> Bool {
@@ -26,6 +34,7 @@ class GoogleBackupEngine: ObservableObject {
             case (.completed(let a, let b), .completed(let c, let d)): return a == c && b == d
             case (.pickingPhotos, .pickingPhotos): return true
             case (.loadingSelection, .loadingSelection): return true
+            case (.signingIn, .signingIn): return true
             case (.error(let a), .error(let b)): return a == b
             default: return false
             }
@@ -33,19 +42,49 @@ class GoogleBackupEngine: ObservableObject {
     }
     
     /// Represents a media item from the Google Photos Picker API
-    struct GoogleMediaItem: Identifiable {
+    class GoogleMediaItem: Identifiable, ObservableObject {
         let id: String
         let mimeType: String
         let baseUrl: String
+        @Published var thumbnail: UIImage?
+        
         var thumbnailUrl: String { baseUrl + "=w256-h256" }
         var downloadUrl: String { baseUrl + "=d" }
+        
+        init(id: String, mimeType: String, baseUrl: String) {
+            self.id = id
+            self.mimeType = mimeType
+            self.baseUrl = baseUrl
+        }
+        
+        /// Fetches the thumbnail image using the required Bearer token
+        @MainActor
+        func loadThumbnail(accessToken: String) async {
+            guard thumbnail == nil,
+                  let url = URL(string: thumbnailUrl) else { return }
+            
+            var request = URLRequest(url: url)
+            request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+            request.timeoutInterval = 15
+            
+            do {
+                let (data, _) = try await URLSession.shared.data(for: request)
+                self.thumbnail = UIImage(data: data)
+            } catch {
+                print("📸 Thumbnail load error for \(id): \(error.localizedDescription)")
+            }
+        }
     }
     
     @Published var state: BackupState = .idle
     @Published var googlePhotos: [GoogleMediaItem] = []
+    @Published var isGoogleSignedIn: Bool = false
     
     /// Active picker session ID (for cleanup)
     private var activeSessionId: String?
+    
+    /// Observation token for app-foreground notification
+    private var foregroundObserver: NSObjectProtocol?
     
     // MARK: - Scopes
     
@@ -57,10 +96,69 @@ class GoogleBackupEngine: ObservableObject {
     /// Scopes requested during Google Sign-In (all features)
     static let requiredScopes = [photosAppendScope, photosPickerScope]
     
+    // MARK: - Initialization
+    
+    init() {
+        isGoogleSignedIn = GIDSignIn.sharedInstance.currentUser != nil
+    }
+    
+    // MARK: - Lazy Auth
+    
+    /// Ensures the user is signed in to Google. If not, prompts sign-in.
+    /// Returns true if sign-in succeeded or user was already signed in.
+    /// This is called lazily — only when the user actually needs Google access (upload or cloud picker).
+    func ensureGoogleSignIn() async -> Bool {
+        if GIDSignIn.sharedInstance.currentUser != nil {
+            isGoogleSignedIn = true
+            return true
+        }
+        
+        state = .signingIn
+        
+        guard let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+              let rootViewController = windowScene.windows.first?.rootViewController else {
+            state = .error("Could not present Google Sign-In.")
+            return false
+        }
+        
+        // Find the topmost view controller
+        var topVC = rootViewController
+        while let presented = topVC.presentedViewController {
+            topVC = presented
+        }
+        
+        do {
+            let result = try await GIDSignIn.sharedInstance.signIn(
+                withPresenting: topVC,
+                hint: nil,
+                additionalScopes: Self.requiredScopes
+            )
+            
+            let grantedScopes = result.user.grantedScopes ?? []
+            print("📸 Google Sign-In succeeded. Granted scopes: \(grantedScopes)")
+            
+            isGoogleSignedIn = true
+            state = .idle
+            return true
+        } catch {
+            print("📸 Google Sign-In failed: \(error)")
+            state = .error("Google Sign-In was cancelled or failed.")
+            isGoogleSignedIn = false
+            return false
+        }
+    }
+    
+    /// Signs out of Google.
+    func signOutGoogle() {
+        GIDSignIn.sharedInstance.signOut()
+        isGoogleSignedIn = false
+        googlePhotos = []
+        state = .idle
+    }
+    
     // MARK: - Token
     
-    /// Gets a valid access token by refreshing if expired. No scope re-verification —
-    /// scopes are requested once during initial sign-in (Settings/Welcome).
+    /// Gets a valid access token by refreshing if expired.
     private func getAccessToken() async throws -> String {
         guard let user = GIDSignIn.sharedInstance.currentUser else {
             throw NSError(domain: "GoogleBackupEngine", code: -1,
@@ -74,11 +172,10 @@ class GoogleBackupEngine: ObservableObject {
     // MARK: - Apple → Google (Upload)
     
     /// Upload selected PHAssets to Google Photos via the Library API (appendonly scope).
+    /// Triggers lazy sign-in if the user isn't authenticated yet.
     func uploadToGoogle(assets: [PHAsset]) async {
-        guard GIDSignIn.sharedInstance.currentUser != nil else {
-            state = .error("Not signed in to Google. Please sign in first.")
-            return
-        }
+        // Lazy auth: prompt sign-in only when user actually tries to upload
+        guard await ensureGoogleSignIn() else { return }
         
         let accessToken: String
         do {
@@ -117,14 +214,19 @@ class GoogleBackupEngine: ObservableObject {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     }
     
-    // MARK: - Google → Apple (Picker API Flow)
+    // MARK: - Google → Apple (Picker API Flow via Deep Link)
     
-    /// Opens the Google Photos Picker in-app via SFSafariViewController, waits for selection, then loads items.
+    /// Opens the Google Photos Picker via deep-link (native app or Safari fallback),
+    /// waits for the user to return, then polls for selection and loads items.
+    ///
+    /// This replaces the old SFSafariViewController approach. Deep-linking has two advantages:
+    /// 1. If Google Photos app is installed, Universal Links route directly to the native app
+    ///    (no browser, no re-auth — the app is already authenticated).
+    /// 2. If Google Photos app is NOT installed, iOS opens in Safari which shares cookies
+    ///    with the system — so the user's existing Google session is respected.
     func openGooglePhotosPicker() async {
-        guard GIDSignIn.sharedInstance.currentUser != nil else {
-            state = .error("Not signed in to Google. Please sign in first.")
-            return
-        }
+        // Lazy auth: prompt sign-in only when user uses the cloud picker
+        guard await ensureGoogleSignIn() else { return }
         
         let accessToken: String
         do {
@@ -142,7 +244,7 @@ class GoogleBackupEngine: ObservableObject {
         
         activeSessionId = session.id
         
-        // 2. Open the picker in-app using SFSafariViewController
+        // 2. Deep-link to the picker (native Google Photos app or Safari)
         guard let pickerURL = URL(string: session.pickerUri) else {
             state = .error("Invalid picker URL.")
             return
@@ -150,17 +252,27 @@ class GoogleBackupEngine: ObservableObject {
         
         state = .pickingPhotos
         
-        // Present the picker in-app and wait for the user to dismiss it
-        let userFinished = await presentPickerInApp(url: pickerURL)
+        // Open the picker via system URL routing (deep link)
+        let opened = await openDeepLink(url: pickerURL)
         
-        guard userFinished else {
+        guard opened else {
+            state = .error("Could not open Google Photos. Please try again.")
+            await deletePickerSession(id: session.id, accessToken: accessToken)
+            activeSessionId = nil
+            return
+        }
+        
+        // 3. Wait for the user to return to the app
+        let userReturned = await waitForAppForeground()
+        
+        guard userReturned else {
             state = .idle
             await deletePickerSession(id: session.id, accessToken: accessToken)
             activeSessionId = nil
             return
         }
         
-        // 3. Poll the session until the selection is confirmed
+        // 4. Poll the session until the selection is confirmed
         state = .loadingSelection
         let completed = await pollPickerSession(id: session.id, accessToken: accessToken)
         
@@ -171,48 +283,58 @@ class GoogleBackupEngine: ObservableObject {
             return
         }
         
-        // 4. List the selected media items
+        // 5. List the selected media items
         let items = await listPickerMediaItems(sessionId: session.id, accessToken: accessToken)
         googlePhotos = items
         
         if items.isEmpty {
             state = .error("No photos were selected.")
         } else {
+            // 6. Load thumbnails with auth header (Picker API requires Bearer token)
+            await withTaskGroup(of: Void.self) { group in
+                for item in items {
+                    group.addTask {
+                        await item.loadThumbnail(accessToken: accessToken)
+                    }
+                }
+            }
             state = .idle
         }
         
-        // 5. Clean up the session
+        // 6. Clean up the session
         await deletePickerSession(id: session.id, accessToken: accessToken)
         activeSessionId = nil
     }
     
-    /// Presents the Google Photos picker URL in an in-app SFSafariViewController.
-    /// Returns true when the user dismisses the browser (done selecting), false if cancelled.
-    private func presentPickerInApp(url: URL) async -> Bool {
+    /// Opens a URL via the system URL handler (deep-link routing).
+    /// If Google Photos app is installed, Universal Links will intercept and open it natively.
+    /// Otherwise, it falls back to Safari (which shares cookies with the system).
+    private func openDeepLink(url: URL) async -> Bool {
         return await withCheckedContinuation { continuation in
-            guard let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-                  let rootVC = windowScene.windows.first?.rootViewController else {
-                continuation.resume(returning: false)
-                return
+            UIApplication.shared.open(url, options: [:]) { success in
+                continuation.resume(returning: success)
             }
-            
-            // Find the topmost presented view controller
-            var topVC = rootVC
-            while let presented = topVC.presentedViewController {
-                topVC = presented
-            }
-            
-            let coordinator = SafariPickerCoordinator {
+        }
+    }
+    
+    /// Waits for the app to return to the foreground after the user finishes in Google Photos.
+    /// Uses NotificationCenter directly — no cross-instance dependency needed.
+    private func waitForAppForeground() async -> Bool {
+        return await withCheckedContinuation { continuation in
+            var observerToken: NSObjectProtocol?
+            observerToken = NotificationCenter.default.addObserver(
+                forName: UIApplication.didBecomeActiveNotification,
+                object: nil,
+                queue: .main
+            ) { _ in
+                // Clean up observer using local capture (avoids Sendable warning)
+                if let token = observerToken {
+                    NotificationCenter.default.removeObserver(token)
+                    observerToken = nil
+                }
                 continuation.resume(returning: true)
             }
-            // Store coordinator to prevent deallocation
-            objc_setAssociatedObject(topVC, &SafariPickerCoordinator.associatedKey, coordinator, .OBJC_ASSOCIATION_RETAIN)
-            
-            let safariVC = SFSafariViewController(url: url)
-            safariVC.delegate = coordinator
-            safariVC.modalPresentationStyle = .pageSheet
-            safariVC.preferredControlTintColor = .systemBlue
-            topVC.present(safariVC, animated: true)
+            foregroundObserver = observerToken
         }
     }
     
@@ -315,12 +437,18 @@ class GoogleBackupEngine: ObservableObject {
     private func pollPickerSession(id: String, accessToken: String) async -> Bool {
         guard let url = URL(string: "https://photospicker.googleapis.com/v1/sessions/\(id)") else { return false }
         
-        let maxAttempts = 60  // 60 attempts × 5s = 5 min timeout
+        let maxAttempts = 30  // 30 attempts × ~5s = ~2.5 min timeout
         var interval: TimeInterval = 3
         
         for attempt in 1...maxAttempts {
+            // Check if user cancelled (tapped Cancel in UI)
+            if state == .idle || Task.isCancelled { return false }
+            
             do {
                 try await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
+                
+                // Re-check after sleep in case user cancelled during wait
+                if state == .idle || Task.isCancelled { return false }
                 
                 var request = URLRequest(url: url)
                 request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
@@ -337,7 +465,6 @@ class GoogleBackupEngine: ObservableObject {
                     // Use recommended polling interval if provided
                     if let pollingConfig = json["pollingConfig"] as? [String: Any],
                        let pollStr = pollingConfig["pollInterval"] as? String {
-                        // Format: "5s", "10s", etc.
                         let numStr = pollStr.replacingOccurrences(of: "s", with: "")
                         if let seconds = Double(numStr) {
                             interval = seconds
@@ -385,7 +512,7 @@ class GoogleBackupEngine: ObservableObject {
                 if let items = json["mediaItems"] as? [[String: Any]] {
                     let mapped = items.compactMap { item -> GoogleMediaItem? in
                         guard let id = item["id"] as? String,
-                              let type = item["type"] as? String else { return nil }
+                              let _ = item["type"] as? String else { return nil }
                         
                         // Picker API returns mediaFile with baseUrl
                         if let mediaFile = item["mediaFile"] as? [String: Any],
@@ -520,25 +647,5 @@ class GoogleBackupEngine: ObservableObject {
             print("Create media item error: \(error)")
             return false
         }
-    }
-}
-
-// MARK: - Safari Picker Coordinator
-
-/// Delegate for SFSafariViewController used by the Google Photos Picker flow.
-/// Calls the completion handler when the user dismisses the in-app browser.
-/// SFSafariViewController shares cookies with Safari, so after the first sign-in,
-/// subsequent picker opens auto-authenticate — no repeated sign-in needed.
-private class SafariPickerCoordinator: NSObject, SFSafariViewControllerDelegate {
-    static var associatedKey: UInt8 = 0
-    
-    let onDismiss: () -> Void
-    
-    init(onDismiss: @escaping () -> Void) {
-        self.onDismiss = onDismiss
-    }
-    
-    func safariViewControllerDidFinish(_ controller: SFSafariViewController) {
-        onDismiss()
     }
 }

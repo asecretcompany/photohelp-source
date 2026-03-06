@@ -5,8 +5,9 @@ import UIKit
 struct SettingsView: View {
     @ObservedObject var permissionsManager: PermissionsManager
     @Environment(\.dismiss) private var dismiss
-    @State private var googleUser: GIDGoogleUser? = GIDSignIn.sharedInstance.currentUser
+    @StateObject private var engine = GoogleBackupEngine()
     @AppStorage("appearanceMode") private var appearanceMode: Int = 0 // 0=system, 1=light, 2=dark
+    @State private var googleUser: GIDGoogleUser? = GIDSignIn.sharedInstance.currentUser
 
     var body: some View {
         List {
@@ -64,7 +65,7 @@ struct SettingsView: View {
                             Text("Not Connected")
                                 .font(.body)
                                 .fontWeight(.medium)
-                            Text("Sign in to copy photos to & from Google Photos")
+                            Text("Sign in to upload photos to Google Photos")
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }
@@ -78,7 +79,7 @@ struct SettingsView: View {
             } header: {
                 Text("Google Photos")
             } footer: {
-                Text("Optional. Connect Google Photos to move photos between your iPhone and Google.")
+                Text("Google Sign-In is only needed to upload photos to Google Photos. Importing photos from Google Photos works without sign-in via the built-in photo picker.")
             }
 
             // MARK: - Appearance
@@ -143,18 +144,11 @@ struct SettingsView: View {
     }
 
     private func signInGoogle() {
-        guard let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-              let rootViewController = windowScene.windows.first?.rootViewController else {
-            return
-        }
-
-        GIDSignIn.sharedInstance.signIn(withPresenting: rootViewController, hint: nil, additionalScopes: GoogleBackupEngine.requiredScopes) { signInResult, error in
-            if let error = error {
-                print("Google sign-in error: \(error.localizedDescription)")
-                return
+        Task {
+            let success = await engine.ensureGoogleSignIn()
+            if success {
+                googleUser = GIDSignIn.sharedInstance.currentUser
             }
-            googleUser = signInResult?.user
-            print("Granted scopes: \(signInResult?.user.grantedScopes ?? [])")
         }
     }
 
@@ -164,7 +158,7 @@ struct SettingsView: View {
                 print("Google disconnect error: \(error.localizedDescription)")
             }
         }
-        GIDSignIn.sharedInstance.signOut()
+        engine.signOutGoogle()
         googleUser = nil
     }
 }

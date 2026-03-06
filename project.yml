@@ -1,8 +1,8 @@
-name: PhotoTidy
+name: PhotoHelp
 options:
   bundleIdPrefix: com.asecretcompany
 targets:
-  PhotoTidy:
+  PhotoHelp:
     type: application
     platform: iOS
     deploymentTarget: "16.0"

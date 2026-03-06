@@ -1,14 +1,4 @@
 import SwiftUI
-import GoogleSignIn
-
-// A simple wrapper view to handle Google SignIn button natively via SDK
-struct GoogleSignInButtonView: UIViewRepresentable {
-    func makeUIView(context: Context) -> GIDSignInButton {
-        return GIDSignInButton()
-    }
-    
-    func updateUIView(_ uiView: GIDSignInButton, context: Context) {}
-}
 
 struct WelcomeView: View {
     @StateObject private var permissionsManager = PermissionsManager()
@@ -96,31 +86,19 @@ struct WelcomeView: View {
                                     .fontWeight(.semibold)
                                     .foregroundColor(.white)
                                     .padding()
-                                    .frame(maxWidth: .infinity, minHeight: 60) // 60pt minimum hit target
+                                    .frame(maxWidth: .infinity, minHeight: 60)
                                     .background(Color.blue)
                                     .cornerRadius(12)
                             }
                             .padding(.horizontal, 40)
                         }
                         
-                        // Google Sign-In — clearly optional, secondary action
-                        VStack(spacing: 8) {
-                            Text("Want to back up to Google Photos too?")
-                                .font(.subheadline)
-                                .foregroundColor(.secondary)
-                            
-                            GoogleSignInButtonView()
-                                .frame(height: 50)
-                                .padding(.horizontal, 40)
-                                .onTapGesture {
-                                    handleGoogleSignIn()
-                                }
-                            
-                            Text("Optional — you can skip this")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                        .padding(.top, 10)
+                        // Reassuring note — Google is available later, no sign-in needed here
+                        Text("Google Photos support is built in — no setup needed here.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 40)
                     }
                 } else {
                     VStack(spacing: 15) {
@@ -150,26 +128,6 @@ struct WelcomeView: View {
                 Spacer()
             }
             .navigationBarHidden(true)
-        }
-    }
-    
-    private func handleGoogleSignIn() {
-        guard let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-              let rootViewController = windowScene.windows.first?.rootViewController else {
-            return
-        }
-        
-        // Request Google Photos scopes so the token can access the Photos Library API
-        GIDSignIn.sharedInstance.signIn(withPresenting: rootViewController, hint: nil, additionalScopes: GoogleBackupEngine.requiredScopes) { signInResult, error in
-            if let error = error {
-                print("Error signing in to Google: \(error.localizedDescription)")
-                return
-            }
-            
-            if let user = signInResult?.user {
-                print("Successfully signed in as \(user.profile?.name ?? "Unknown")")
-                print("Granted scopes: \(user.grantedScopes ?? [])")
-            }
         }
     }
 }
