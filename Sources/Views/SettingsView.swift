@@ -148,16 +148,27 @@ struct SettingsView: View {
             return
         }
 
-        GIDSignIn.sharedInstance.signIn(withPresenting: rootViewController) { signInResult, error in
+        let additionalScopes = [
+            GoogleBackupEngine.photosReadOnlyScope,
+            GoogleBackupEngine.photosAppendScope
+        ]
+
+        GIDSignIn.sharedInstance.signIn(withPresenting: rootViewController, hint: nil, additionalScopes: additionalScopes) { signInResult, error in
             if let error = error {
                 print("Google sign-in error: \(error.localizedDescription)")
                 return
             }
             googleUser = signInResult?.user
+            print("Granted scopes: \(signInResult?.user.grantedScopes ?? [])")
         }
     }
 
     private func signOutGoogle() {
+        GIDSignIn.sharedInstance.disconnect { error in
+            if let error = error {
+                print("Google disconnect error: \(error.localizedDescription)")
+            }
+        }
         GIDSignIn.sharedInstance.signOut()
         googleUser = nil
     }

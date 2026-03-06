@@ -159,16 +159,21 @@ struct WelcomeView: View {
             return
         }
         
-        GIDSignIn.sharedInstance.signIn(withPresenting: rootViewController) { signInResult, error in
+        // Request Google Photos scopes so the token can access the Photos Library API
+        let additionalScopes = [
+            GoogleBackupEngine.photosReadOnlyScope,
+            GoogleBackupEngine.photosAppendScope
+        ]
+        
+        GIDSignIn.sharedInstance.signIn(withPresenting: rootViewController, hint: nil, additionalScopes: additionalScopes) { signInResult, error in
             if let error = error {
                 print("Error signing in to Google: \(error.localizedDescription)")
                 return
             }
             
-            // Successfully signed in
             if let user = signInResult?.user {
                 print("Successfully signed in as \(user.profile?.name ?? "Unknown")")
-                // TODO: Store token credentials securely in iOS Keychain (never UserDefaults)
+                print("Granted scopes: \(user.grantedScopes ?? [])")
             }
         }
     }

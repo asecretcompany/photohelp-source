@@ -30,7 +30,7 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>1</string>
+	<string>4</string>
 	<key>GIDClientID</key>
 	<string>18659882217-is8l5a84mrv61fnqv2kvlo2cd00g5p92.apps.googleusercontent.com</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
@@ -39,6 +39,8 @@
 	<string>PhotoHelp needs access to your photos to find and help you clean up duplicates.</string>
 	<key>UILaunchScreen</key>
 	<dict/>
+	<key>UIRequiresFullScreen</key>
+	<true/>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>

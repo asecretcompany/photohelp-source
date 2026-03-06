@@ -5,6 +5,7 @@ import UIKit
 struct HomeView: View {
     @StateObject private var permissionsManager = PermissionsManager()
     @State private var isGoogleSignedIn = GIDSignIn.sharedInstance.currentUser != nil
+    @Environment(\.scenePhase) private var scenePhase
     
     var body: some View {
         ScrollView {
@@ -42,7 +43,7 @@ struct HomeView: View {
                             icon: "doc.on.doc",
                             iconColor: .blue,
                             title: "Find Duplicates",
-                            description: "Scan your photo library for exact and near-duplicate photos."
+                            description: "Scan your Apple Photo library for exact and near-duplicate photos."
                         )
                     }
                     
@@ -105,8 +106,15 @@ struct HomeView: View {
         }
         .navigationBarHidden(true)
         .onAppear {
-            isGoogleSignedIn = GIDSignIn.sharedInstance.currentUser != nil
+            refreshGoogleStatus()
         }
+        .onChange(of: scenePhase) { _ in
+            refreshGoogleStatus()
+        }
+    }
+    
+    private func refreshGoogleStatus() {
+        isGoogleSignedIn = GIDSignIn.sharedInstance.currentUser != nil
     }
 }
 

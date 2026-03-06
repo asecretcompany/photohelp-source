@@ -26,6 +26,14 @@ struct PhotoHelpApp: App {
                     WelcomeView()
                 }
             }
+            .task {
+                // Restore Google Sign-In session from keychain on launch
+                GIDSignIn.sharedInstance.restorePreviousSignIn { user, error in
+                    if let error = error {
+                        print("Google restore sign-in: \(error.localizedDescription)")
+                    }
+                }
+            }
             .onOpenURL { url in
                 GIDSignIn.sharedInstance.handle(url)
             }
