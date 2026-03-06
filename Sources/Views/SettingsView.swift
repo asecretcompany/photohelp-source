@@ -148,12 +148,7 @@ struct SettingsView: View {
             return
         }
 
-        let additionalScopes = [
-            GoogleBackupEngine.photosReadOnlyScope,
-            GoogleBackupEngine.photosAppendScope
-        ]
-
-        GIDSignIn.sharedInstance.signIn(withPresenting: rootViewController, hint: nil, additionalScopes: additionalScopes) { signInResult, error in
+        GIDSignIn.sharedInstance.signIn(withPresenting: rootViewController, hint: nil, additionalScopes: GoogleBackupEngine.requiredScopes) { signInResult, error in
             if let error = error {
                 print("Google sign-in error: \(error.localizedDescription)")
                 return

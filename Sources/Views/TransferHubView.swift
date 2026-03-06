@@ -11,15 +11,8 @@ struct TransferHubView: View {
         VStack(spacing: 0) {
             // Tab picker
             Picker("Transfer Direction", selection: $selectedTab) {
-                HStack {
-                    Image(systemName: "apple.logo")
-                    Text("To Google")
-                }.tag(0)
-                
-                HStack {
-                    Image(systemName: "arrow.down.circle")
-                    Text("To iPhone")
-                }.tag(1)
+                Text("☁️ To Google").tag(0)
+                Text("📱 To iPhone").tag(1)
             }
             .pickerStyle(.segmented)
             .padding()
@@ -167,11 +160,34 @@ struct AppleToGoogleTab: View {
 struct GoogleToAppleTab: View {
     @StateObject private var engine = GoogleBackupEngine()
     @State private var selectedIds: Set<String> = []
-    @State private var hasLoaded = false
     
     var body: some View {
         VStack(spacing: 0) {
             switch engine.state {
+            case .pickingPhotos:
+                VStack(spacing: 16) {
+                    ProgressView()
+                        .scaleEffect(1.5)
+                    Text("Selecting photos in Google Photos...")
+                        .font(.title3)
+                        .foregroundColor(.secondary)
+                    Text("Switch to Safari to pick your photos,\nthen return here.")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .padding()
+                Spacer()
+                
+            case .loadingSelection:
+                VStack(spacing: 16) {
+                    ProgressView("Loading your selection...")
+                        .progressViewStyle(CircularProgressViewStyle())
+                        .scaleEffect(1.3)
+                }
+                .padding()
+                Spacer()
+                
             case .downloading(let current, let total):
                 VStack(spacing: 12) {
                     ProgressView("Saving \(current) of \(total) to iPhone...")
@@ -196,6 +212,12 @@ struct GoogleToAppleTab: View {
                             .font(.body)
                             .foregroundColor(.red)
                     }
+                    Button("Pick More Photos") {
+                        engine.googlePhotos = []
+                        selectedIds = []
+                        engine.state = .idle
+                    }
+                    .padding(.top, 8)
                 }
                 .padding()
                 Spacer()
@@ -209,30 +231,47 @@ struct GoogleToAppleTab: View {
                         .font(.body)
                         .foregroundColor(.secondary)
                         .multilineTextAlignment(.center)
+                    Button("Try Again") {
+                        engine.state = .idle
+                    }
+                    .padding(.top, 8)
                 }
                 .padding()
                 Spacer()
                 
             default:
-                if !hasLoaded {
-                    VStack(spacing: 16) {
-                        ProgressView("Loading your Google Photos...")
-                    }
-                    .padding()
-                    Spacer()
-                } else if engine.googlePhotos.isEmpty {
-                    VStack(spacing: 16) {
+                // Idle state: either show Pick button or selected items
+                if engine.googlePhotos.isEmpty {
+                    VStack(spacing: 20) {
                         Image(systemName: "photo.on.rectangle.angled")
                             .font(.system(size: 60))
                             .foregroundColor(.secondary)
-                        Text("No photos found in Google Photos")
+                        Text("Pick photos from Google Photos")
                             .font(.title3)
+                            .foregroundColor(.secondary)
+                        
+                        Button(action: {
+                            Task { await engine.openGooglePhotosPicker() }
+                        }) {
+                            HStack {
+                                Image(systemName: "photo.badge.arrow.down")
+                                Text("Pick from Google Photos")
+                            }
+                            .font(.headline)
+                            .foregroundColor(.white)
+                            .padding()
+                            .frame(maxWidth: .infinity, minHeight: 54)
+                            .background(Color.blue)
+                            .cornerRadius(12)
+                        }
+                        .padding(.horizontal)
                     }
-                    .padding()
+                    .padding(.top, 40)
                     Spacer()
                 } else {
+                    // Show selected photos
                     ScrollView {
-                        Text("Select photos to save to your iPhone")
+                        Text("Tap to select photos to save to iPhone")
                             .font(.subheadline)
                             .foregroundColor(.secondary)
                             .padding(.top, 8)
@@ -286,8 +325,7 @@ struct GoogleToAppleTab: View {
             // Save to iPhone button
             if case .idle = engine.state, !selectedIds.isEmpty {
                 Button(action: {
-                    let haptic = UIImpactFeedbackGenerator(style: .medium)
-                    haptic.impactOccurred()
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                     let items = engine.googlePhotos.filter { selectedIds.contains($0.id) }
                     Task { await engine.downloadToApple(mediaItems: items) }
                 }) {
@@ -305,13 +343,6 @@ struct GoogleToAppleTab: View {
                 .padding()
             }
         }
-        .onAppear {
-            if !hasLoaded {
-                Task {
-                    await engine.listGooglePhotos()
-                    hasLoaded = true
-                }
-            }
-        }
     }
 }
+

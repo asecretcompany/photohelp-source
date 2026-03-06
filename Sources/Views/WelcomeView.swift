@@ -160,12 +160,7 @@ struct WelcomeView: View {
         }
         
         // Request Google Photos scopes so the token can access the Photos Library API
-        let additionalScopes = [
-            GoogleBackupEngine.photosReadOnlyScope,
-            GoogleBackupEngine.photosAppendScope
-        ]
-        
-        GIDSignIn.sharedInstance.signIn(withPresenting: rootViewController, hint: nil, additionalScopes: additionalScopes) { signInResult, error in
+        GIDSignIn.sharedInstance.signIn(withPresenting: rootViewController, hint: nil, additionalScopes: GoogleBackupEngine.requiredScopes) { signInResult, error in
             if let error = error {
                 print("Error signing in to Google: \(error.localizedDescription)")
                 return
