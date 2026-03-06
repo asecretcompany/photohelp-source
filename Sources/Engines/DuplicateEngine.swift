@@ -12,6 +12,7 @@ class DuplicateEngine: ObservableObject {
     
     /// Dedicated actor for thread-safe Vision feature print operations
     private let similarityEngine = SimilarityEngine()
+    private let ignoredStore = IgnoredAssetsStore.shared
     
     // MARK: - Exact Matches
     
@@ -64,7 +65,11 @@ class DuplicateEngine: ObservableObject {
             confirmedDuplicates.append(contentsOf: verifiedGroup)
         }
         
-        self.exactDuplicates = confirmedDuplicates
+        // Filter out ignored groups
+        self.exactDuplicates = confirmedDuplicates.filter { group in
+            let ids = group.map { $0.localIdentifier }
+            return !ignoredStore.isGroupIgnored(ids, context: .exactDuplicates)
+        }
         isScanning = false
         
         // Haptic feedback on scan completion
@@ -153,7 +158,11 @@ class DuplicateEngine: ObservableObject {
             }
         }
         
-        self.nearMatches = matches
+        // Filter out ignored groups
+        self.nearMatches = matches.filter { group in
+            let ids = group.map { $0.localIdentifier }
+            return !ignoredStore.isGroupIgnored(ids, context: .nearMatches)
+        }
         isScanning = false
         
         // Haptic feedback on scan completion
@@ -176,6 +185,32 @@ class DuplicateEngine: ObservableObject {
             let filtered = group.filter { $0.localIdentifier != id }
             return filtered.count > 1 ? filtered : nil
         }
+    }
+    
+    /// Ignores a group so it won't appear in future scans,
+    /// and immediately removes it from the current results.
+    func ignoreExactDuplicateGroup(at index: Int) {
+        guard index < exactDuplicates.count else { return }
+        let group = exactDuplicates[index]
+        let ids = group.map { $0.localIdentifier }
+        ignoredStore.ignoreGroup(ids, context: .exactDuplicates)
+        exactDuplicates.remove(at: index)
+    }
+    
+    func ignoreNearMatchGroup(at index: Int) {
+        guard index < nearMatches.count else { return }
+        let group = nearMatches[index]
+        let ids = group.map { $0.localIdentifier }
+        ignoredStore.ignoreGroup(ids, context: .nearMatches)
+        nearMatches.remove(at: index)
+    }
+    
+    /// Number of currently ignored groups per context.
+    var ignoredExactCount: Int { ignoredStore.ignoredCount(for: .exactDuplicates) }
+    var ignoredNearCount: Int { ignoredStore.ignoredCount(for: .nearMatches) }
+    
+    func clearIgnored(for context: IgnoredAssetsStore.Context) {
+        ignoredStore.clearAll(for: context)
     }
     
     private func fetchAllImageAssets() -> [PHAsset] {

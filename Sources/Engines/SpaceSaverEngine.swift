@@ -9,6 +9,8 @@ actor SpaceSaverEngine {
         let sizeInBytes: Int64
     }
     
+    private let ignoredStore = IgnoredAssetsStore.shared
+    
     /// Finds the largest videos concurrently without downloading them.
     /// Checks the top 50 longest videos (duration as a fast proxy) and returns
     /// the actual top N by byte size.
@@ -45,7 +47,24 @@ actor SpaceSaverEngine {
             }
             
             results.sort { $0.sizeInBytes > $1.sizeInBytes }
-            return Array(results.prefix(limit))
+            
+            // Filter out ignored groups (each space hog is a single-asset "group")
+            let filtered = Array(results.prefix(limit)).filter { item in
+                !ignoredStore.isGroupIgnored([item.asset.localIdentifier], context: .spaceHogs)
+            }
+            return filtered
         }
+    }
+    
+    func ignoreSpaceHog(_ asset: PHAsset) {
+        ignoredStore.ignoreGroup([asset.localIdentifier], context: .spaceHogs)
+    }
+    
+    var ignoredSpaceHogCount: Int {
+        ignoredStore.ignoredCount(for: .spaceHogs)
+    }
+    
+    func clearIgnoredSpaceHogs() {
+        ignoredStore.clearAll(for: .spaceHogs)
     }
 }

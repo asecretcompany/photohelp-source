@@ -27,8 +27,20 @@ struct DuplicateScannerView: View {
                     if !engine.exactDuplicates.isEmpty {
                         Section(header: Text("Exact Duplicates (\(engine.exactDuplicates.count) groups)")) {
                             ForEach(0..<engine.exactDuplicates.count, id: \.self) { index in
-                                DuplicateGroupRow(group: engine.exactDuplicates[index]) { asset in
+                                DuplicateGroupRow(group: engine.exactDuplicates[index], onDelete: { asset in
                                     confirmDeletion(of: [asset])
+                                }, onIgnore: {
+                                    withAnimation { engine.ignoreExactDuplicateGroup(at: index) }
+                                })
+                                .swipeActions(edge: .leading) {
+                                    Button {
+                                        withAnimation {
+                                            engine.ignoreExactDuplicateGroup(at: index)
+                                        }
+                                    } label: {
+                                        Label("Ignore", systemImage: "eye.slash")
+                                    }
+                                    .tint(.orange)
                                 }
                             }
                         }
@@ -37,13 +49,45 @@ struct DuplicateScannerView: View {
                     if !engine.nearMatches.isEmpty {
                         Section(header: Text("Near Matches - Burst Photos (\(engine.nearMatches.count) groups)")) {
                             ForEach(0..<engine.nearMatches.count, id: \.self) { index in
-                                DuplicateGroupRow(group: engine.nearMatches[index]) { asset in
+                                DuplicateGroupRow(group: engine.nearMatches[index], onDelete: { asset in
                                     confirmDeletion(of: [asset])
+                                }, onIgnore: {
+                                    withAnimation { engine.ignoreNearMatchGroup(at: index) }
+                                })
+                                .swipeActions(edge: .leading) {
+                                    Button {
+                                        withAnimation {
+                                            engine.ignoreNearMatchGroup(at: index)
+                                        }
+                                    } label: {
+                                        Label("Ignore", systemImage: "eye.slash")
+                                    }
+                                    .tint(.orange)
                                 }
                             }
                         }
                     }
                 }
+            }
+            
+            // Ignored count indicator
+            if engine.ignoredExactCount > 0 || engine.ignoredNearCount > 0 {
+                let total = engine.ignoredExactCount + engine.ignoredNearCount
+                HStack {
+                    Image(systemName: "eye.slash")
+                        .foregroundColor(.orange)
+                    Text("\(total) group\(total == 1 ? "" : "s") ignored")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                    Spacer()
+                    Button("Clear All") {
+                        engine.clearIgnored(for: .exactDuplicates)
+                        engine.clearIgnored(for: .nearMatches)
+                    }
+                    .font(.subheadline)
+                    .foregroundColor(.orange)
+                }
+                .padding(.horizontal)
             }
             
             Spacer()
@@ -106,34 +150,53 @@ struct DuplicateScannerView: View {
 struct DuplicateGroupRow: View {
     let group: [PHAsset]
     let onDelete: (PHAsset) -> Void
+    var onIgnore: (() -> Void)? = nil
     
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack {
-                ForEach(group, id: \.localIdentifier) { asset in
-                    VStack {
-                        AssetThumbnailView(asset: asset)
-                            .frame(width: 100, height: 100)
-                            .clipped()
-                            .cornerRadius(8)
-                        
-                        // No Mystery Meat: icon + explicit "Delete" label
-                        // with 60x60pt minimum hit target
-                        Button(role: .destructive, action: {
-                            onDelete(asset)
-                        }) {
-                            HStack(spacing: 4) {
-                                Image(systemName: "trash")
-                                Text("Delete")
+        VStack(alignment: .leading, spacing: 8) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack {
+                    ForEach(group, id: \.localIdentifier) { asset in
+                        VStack {
+                            AssetThumbnailView(asset: asset)
+                                .frame(width: 100, height: 100)
+                                .clipped()
+                                .cornerRadius(8)
+                            
+                            // No Mystery Meat: icon + explicit "Delete" label
+                            // with 60x60pt minimum hit target
+                            Button(role: .destructive, action: {
+                                onDelete(asset)
+                            }) {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "trash")
+                                    Text("Delete")
+                                }
+                                .font(.body)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .frame(minWidth: 60, minHeight: 44)
+                                .background(Color.red.opacity(0.1))
+                                .cornerRadius(8)
                             }
-                            .font(.body)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .frame(minWidth: 60, minHeight: 44)
-                            .background(Color.red.opacity(0.1))
-                            .cornerRadius(8)
                         }
                     }
+                }
+            }
+            
+            // Group-level ignore button
+            if let onIgnore = onIgnore {
+                Button(action: onIgnore) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "eye.slash")
+                        Text("Ignore Group")
+                    }
+                    .font(.subheadline)
+                    .foregroundColor(.orange)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(Color.orange.opacity(0.1))
+                    .cornerRadius(8)
                 }
             }
         }

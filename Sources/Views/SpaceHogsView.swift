@@ -6,6 +6,7 @@ struct SpaceHogsView: View {
     @State private var spaceHogs: [SpaceSaverEngine.SizedAsset] = []
     @State private var isScanning = false
     @State private var hasScanned = false
+    @State private var ignoredCount = 0
     
     private let engine = SpaceSaverEngine()
     
@@ -59,6 +60,27 @@ struct SpaceHogsView: View {
                 }
                 Spacer()
             } else {
+                // Ignored count indicator
+                if ignoredCount > 0 {
+                    HStack {
+                        Image(systemName: "eye.slash")
+                            .foregroundColor(.orange)
+                        Text("\(ignoredCount) video\(ignoredCount == 1 ? "" : "s") ignored")
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                        Spacer()
+                        Button("Clear All") {
+                            Task {
+                                await engine.clearIgnoredSpaceHogs()
+                                ignoredCount = 0
+                            }
+                        }
+                        .font(.subheadline)
+                        .foregroundColor(.orange)
+                    }
+                    .padding(.horizontal)
+                }
+                
                 // Space savings summary
                 let totalBytes = spaceHogs.reduce(Int64(0)) { $0 + $1.sizeInBytes }
                 let estimatedPhotos = totalBytes / 3_000_000
@@ -80,13 +102,37 @@ struct SpaceHogsView: View {
                 .padding(.horizontal)
                 
                 List {
-                    ForEach(spaceHogs) { hog in
-                        SpaceHogRow(sizedAsset: hog) {
+                    ForEach(Array(spaceHogs.enumerated()), id: \.element.id) { index, hog in
+                        SpaceHogRow(sizedAsset: hog, onDelete: {
                             deleteAsset(hog)
+                        }, onIgnore: {
+                            Task {
+                                await engine.ignoreSpaceHog(hog.asset)
+                                withAnimation {
+                                    spaceHogs.remove(at: index)
+                                    ignoredCount += 1
+                                }
+                            }
+                        })
+                        .swipeActions(edge: .leading) {
+                            Button {
+                                Task {
+                                    await engine.ignoreSpaceHog(hog.asset)
+                                    withAnimation {
+                                        spaceHogs.remove(at: index)
+                                    }
+                                }
+                            } label: {
+                                Label("Ignore", systemImage: "eye.slash")
+                            }
+                            .tint(.orange)
                         }
                     }
                 }
             }
+        }
+        .task(id: hasScanned) {
+            ignoredCount = await engine.ignoredSpaceHogCount
         }
         .navigationTitle("Space Hogs")
     }
@@ -133,6 +179,7 @@ struct SpaceHogsView: View {
 struct SpaceHogRow: View {
     let sizedAsset: SpaceSaverEngine.SizedAsset
     let onDelete: () -> Void
+    var onIgnore: (() -> Void)? = nil
     
     var body: some View {
         HStack(spacing: 12) {
@@ -157,6 +204,19 @@ struct SpaceHogRow: View {
             }
             
             Spacer()
+            
+            // Ignore button
+            if let onIgnore = onIgnore {
+                Button(action: onIgnore) {
+                    Image(systemName: "eye.slash")
+                        .font(.body)
+                        .foregroundColor(.orange)
+                        .padding(8)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .background(Color.orange.opacity(0.1))
+                        .cornerRadius(8)
+                }
+            }
             
             // Delete button — icon + label, 60pt target
             Button(role: .destructive, action: onDelete) {
