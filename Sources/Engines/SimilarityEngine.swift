@@ -16,7 +16,21 @@ actor SimilarityEngine {
         options.isSynchronous = false
         
         return try await withCheckedThrowingContinuation { continuation in
+            // Guard: PHImageManager can fire the result handler more than once
+            // when isSynchronous is false (degraded pass + final pass).
+            // A checked continuation MUST only be resumed exactly once.
+            var resumed = false
+            
             manager.requestImage(for: asset, targetSize: CGSize(width: 256, height: 256), contentMode: .aspectFit, options: options) { image, info in
+                
+                guard !resumed else { return }
+                
+                // Skip degraded/placeholder deliveries — wait for the final one
+                if let isDegraded = info?[PHImageResultIsDegradedKey] as? Bool, isDegraded {
+                    return
+                }
+                
+                resumed = true
                 
                 if let error = info?[PHImageErrorKey] as? Error {
                     continuation.resume(throwing: error)
