@@ -453,6 +453,7 @@ struct SharedAlbumThumbnail: View {
 struct GoogleToAppleTab: View {
     @StateObject private var engine = GoogleBackupEngine()
     @State private var selectedIds: Set<String> = []
+
     
     var body: some View {
         VStack(spacing: 0) {
@@ -554,11 +555,11 @@ struct GoogleToAppleTab: View {
                 
             default:
                 if engine.googlePhotos.isEmpty {
-                    // Idle: show Google Photos import as the primary action
+                    // Idle: show Google Photos import
                     VStack(spacing: 20) {
                         Spacer()
                         
-                        Image(systemName: "arrow.down.doc")
+                        Image(systemName: "icloud.and.arrow.down")
                             .font(.system(size: 60))
                             .foregroundColor(.blue)
                         
@@ -576,7 +577,7 @@ struct GoogleToAppleTab: View {
                             Task { await engine.openGooglePhotosPicker() }
                         }) {
                             HStack {
-                                Image(systemName: "cloud.and.arrow.down")
+                                Image(systemName: "icloud.and.arrow.down")
                                 Text("Browse Google Photos")
                             }
                             .font(.headline)
@@ -588,7 +589,7 @@ struct GoogleToAppleTab: View {
                         }
                         .padding(.horizontal, 30)
                         
-                        Text("Requires Google Sign-In")
+                        Text("May require Google Sign-In")
                             .font(.caption)
                             .foregroundColor(.secondary)
                         

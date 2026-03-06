@@ -89,15 +89,15 @@ struct DuplicateScannerView: View {
         self.assetsToDelete = assets
         
         Task {
-            // Haptic feedback on destructive action
             let generator = UIImpactFeedbackGenerator(style: .medium)
             generator.impactOccurred()
             
             let success = await DeletionEngine.deleteAssetsSafely(assetsToDelete: assets)
             if success {
-                // In a production app, we would dynamically remove these rows from the UI.
-                // For MVP, we can just rescan.
-                await engine.scanForExactDuplicates()
+                // Instantly remove from UI (no slow rescan needed)
+                for asset in assets {
+                    engine.removeDeletedAsset(asset)
+                }
             }
         }
     }

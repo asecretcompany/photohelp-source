@@ -4,8 +4,6 @@ import UIKit
 
 struct HomeView: View {
     @StateObject private var permissionsManager = PermissionsManager()
-    @State private var isGoogleSignedIn = GIDSignIn.sharedInstance.currentUser != nil
-    @Environment(\.scenePhase) private var scenePhase
     
     var body: some View {
         ScrollView {
@@ -57,16 +55,14 @@ struct HomeView: View {
                         )
                     }
                     
-                    // Move Photos (two-way transfer, only if signed in)
-                    if isGoogleSignedIn {
-                        NavigationLink(destination: TransferHubView()) {
-                            FeatureCard(
-                                icon: "arrow.left.arrow.right",
-                                iconColor: .green,
-                                title: "Move Photos",
-                                description: "Copy photos between your iPhone and Google Photos."
-                            )
-                        }
+                    // Move Photos (two-way transfer)
+                    NavigationLink(destination: TransferHubView()) {
+                        FeatureCard(
+                            icon: "arrow.left.arrow.right",
+                            iconColor: .green,
+                            title: "Move Photos",
+                            description: "Copy photos between your iPhone and Google Photos."
+                        )
                     }
                     
                     // Space Hogs
@@ -79,15 +75,8 @@ struct HomeView: View {
                         )
                     }
                     
-                    // Storage Coach
-                    NavigationLink(destination: StorageCoachView()) {
-                        FeatureCard(
-                            icon: "lightbulb",
-                            iconColor: .purple,
-                            title: "Storage Tips",
-                            description: "Learn how to free up space using Apple's built-in tools."
-                        )
-                    }
+
+
                     
                     // Settings
                     NavigationLink(destination: SettingsView(permissionsManager: permissionsManager)) {
@@ -105,16 +94,6 @@ struct HomeView: View {
             }
         }
         .navigationBarHidden(true)
-        .onAppear {
-            refreshGoogleStatus()
-        }
-        .onChange(of: scenePhase) { _ in
-            refreshGoogleStatus()
-        }
-    }
-    
-    private func refreshGoogleStatus() {
-        isGoogleSignedIn = GIDSignIn.sharedInstance.currentUser != nil
     }
 }
 

@@ -161,6 +161,23 @@ class DuplicateEngine: ObservableObject {
         generator.impactOccurred()
     }
     
+    /// Removes a deleted asset from both duplicate lists immediately (no rescan needed)
+    func removeDeletedAsset(_ asset: PHAsset) {
+        let id = asset.localIdentifier
+        
+        // Remove from exact duplicates
+        exactDuplicates = exactDuplicates.compactMap { group in
+            let filtered = group.filter { $0.localIdentifier != id }
+            return filtered.count > 1 ? filtered : nil  // drop groups that are no longer duplicates
+        }
+        
+        // Remove from near matches
+        nearMatches = nearMatches.compactMap { group in
+            let filtered = group.filter { $0.localIdentifier != id }
+            return filtered.count > 1 ? filtered : nil
+        }
+    }
+    
     private func fetchAllImageAssets() -> [PHAsset] {
         var assets: [PHAsset] = []
         let options = PHFetchOptions()
