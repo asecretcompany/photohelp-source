@@ -9,8 +9,8 @@ targets:
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: com.asecretcompany.photohelpapp
       PRODUCT_NAME: PhotoHelp
-      MARKETING_VERSION: "1.0.0"
-      CURRENT_PROJECT_VERSION: "1"
+      MARKETING_VERSION: "1.0.1"
+      CURRENT_PROJECT_VERSION: "3"
       TARGETED_DEVICE_FAMILY: "1,2"
     sources: [Sources]
     info:
@@ -19,6 +19,8 @@ targets:
         UILaunchScreen: {}
         UIRequiresFullScreen: true
         CFBundleDisplayName: PhotoHelp
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSPhotoLibraryUsageDescription: "PhotoHelp needs access to your photos to find and help you clean up duplicates."
         NSPhotoLibraryAddUsageDescription: "PhotoHelp saves photos from Google Photos to your Apple Photos library."
         UISupportedInterfaceOrientations:

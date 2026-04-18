@@ -216,14 +216,11 @@ class GoogleBackupEngine: ObservableObject {
     
     // MARK: - Google → Apple (Picker API Flow via Deep Link)
     
-    /// Opens the Google Photos Picker via deep-link (native app or Safari fallback),
-    /// waits for the user to return, then polls for selection and loads items.
+    /// Opens the Google Photos Picker via deep-link to the native Google Photos app.
+    /// The user selects photos there, then returns to our app. We poll for the selection and load items.
     ///
-    /// This replaces the old SFSafariViewController approach. Deep-linking has two advantages:
-    /// 1. If Google Photos app is installed, Universal Links route directly to the native app
-    ///    (no browser, no re-auth — the app is already authenticated).
-    /// 2. If Google Photos app is NOT installed, iOS opens in Safari which shares cookies
-    ///    with the system — so the user's existing Google session is respected.
+    /// Note: Google Photos app must be installed. Google's mobile web picker redirects to an
+    /// "install the app" page rather than providing a functional browser-based picker.
     func openGooglePhotosPicker() async {
         // Lazy auth: prompt sign-in only when user uses the cloud picker
         guard await ensureGoogleSignIn() else { return }

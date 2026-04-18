@@ -74,64 +74,63 @@ class ScreenshotEngine: ObservableObject {
             }
         }
 
-        // Process in batches of 20 to avoid memory pressure
-        let batchSize = 20
-        var allResults: [CategorizedScreenshot] = []
+        // Use bounded concurrency to prevent UI thread starvation (max 4 concurrent computations)
+        let maxConcurrent = 4
         var processedCount = 0
 
-        for batchStart in stride(from: 0, to: assets.count, by: batchSize) {
-            let batchEnd = min(batchStart + batchSize, assets.count)
-            let batch = Array(assets[batchStart..<batchEnd])
+        await withTaskGroup(of: CategorizedScreenshot?.self) { group in
+            // Seed the initial tasks
+            for i in 0..<min(maxConcurrent, assets.count) {
+                group.addTask { [weak self] in
+                    await self?.processScreenshot(assets[i])
+                }
+            }
 
-            let batchResults = await withTaskGroup(of: CategorizedScreenshot?.self) { group in
-                for asset in batch {
+            var index = maxConcurrent
+
+            // As each finishes, append result to UI and schedule the next task
+            for await result in group {
+                if let result = result {
+                    self.appendResult(result)
+                }
+                
+                processedCount += 1
+                self.scanProgress = (current: processedCount, total: totalCount)
+                
+                // Keep the UI tick fluid
+                await Task.yield()
+
+                if index < assets.count {
+                    let nextAsset = assets[index]
                     group.addTask { [weak self] in
-                        await self?.processScreenshot(asset)
+                        await self?.processScreenshot(nextAsset)
                     }
+                    index += 1
                 }
-
-                var results: [CategorizedScreenshot] = []
-                for await result in group {
-                    if let result = result {
-                        results.append(result)
-                    }
-                }
-                return results
-            }
-
-            allResults.append(contentsOf: batchResults)
-            processedCount += batch.count
-            scanProgress = (current: processedCount, total: totalCount)
-        }
-
-        // Sort each bucket by size (largest first) and assign to published properties
-        var receiptsBucket: [CategorizedScreenshot] = []
-        var junkBucket: [CategorizedScreenshot] = []
-        var uncategorizedBucket: [CategorizedScreenshot] = []
-        var totalBytes: Int64 = 0
-
-        for item in allResults {
-            totalBytes += item.sizeInBytes
-            switch item.category {
-            case .receipts:
-                receiptsBucket.append(item)
-            case .junk:
-                junkBucket.append(item)
-            case .uncategorized:
-                uncategorizedBucket.append(item)
             }
         }
 
-        receipts = receiptsBucket.sorted { $0.sizeInBytes > $1.sizeInBytes }
-        junk = junkBucket.sorted { $0.sizeInBytes > $1.sizeInBytes }
-        uncategorized = uncategorizedBucket.sorted { $0.sizeInBytes > $1.sizeInBytes }
-        totalScreenshotBytes = totalBytes
         ignoredCount = ignoredStore.ignoredCount(for: .screenshots)
         isScanning = false
 
         // Haptic on scan completion
         let generator = UIImpactFeedbackGenerator(style: .medium)
         generator.impactOccurred()
+    }
+
+    private func appendResult(_ item: CategorizedScreenshot) {
+        totalScreenshotBytes += item.sizeInBytes
+        switch item.category {
+        case .receipts:
+            receipts.append(item)
+            receipts.sort { $0.sizeInBytes > $1.sizeInBytes }
+        case .junk:
+            junk.append(item)
+            junk.sort { $0.sizeInBytes > $1.sizeInBytes }
+        case .uncategorized:
+            uncategorized.append(item)
+            uncategorized.sort { $0.sizeInBytes > $1.sizeInBytes }
+        }
     }
 
     // MARK: - Ignore / Delete Helpers
@@ -219,26 +218,29 @@ class ScreenshotEngine: ObservableObject {
         guard let cgImage = image.cgImage else { return "" }
 
         return await withCheckedContinuation { continuation in
-            let request = VNRecognizeTextRequest { request, error in
-                guard let observations = request.results as? [VNRecognizedTextObservation], error == nil else {
-                    continuation.resume(returning: "")
-                    return
+            // Offload synchronous Vision perform() call natively off the Swift task pool
+            DispatchQueue.global(qos: .userInitiated).async {
+                let request = VNRecognizeTextRequest { request, error in
+                    guard let observations = request.results as? [VNRecognizedTextObservation], error == nil else {
+                        continuation.resume(returning: "")
+                        return
+                    }
+
+                    let text = observations
+                        .compactMap { $0.topCandidates(1).first?.string }
+                        .joined(separator: " ")
+
+                    continuation.resume(returning: text)
                 }
+                request.recognitionLevel = .accurate
+                request.usesLanguageCorrection = true
 
-                let text = observations
-                    .compactMap { $0.topCandidates(1).first?.string }
-                    .joined(separator: " ")
-
-                continuation.resume(returning: text)
-            }
-            request.recognitionLevel = .accurate
-            request.usesLanguageCorrection = true
-
-            let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
-            do {
-                try handler.perform([request])
-            } catch {
-                continuation.resume(returning: "")
+                let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+                do {
+                    try handler.perform([request])
+                } catch {
+                    continuation.resume(returning: "")
+                }
             }
         }
     }

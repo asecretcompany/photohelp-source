@@ -589,9 +589,26 @@ struct GoogleToAppleTab: View {
                         }
                         .padding(.horizontal, 30)
                         
-                        Text("May require Google Sign-In")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+                        VStack(spacing: 6) {
+                            Text("Requires the Google Photos app & Google Sign-In")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                            
+                            Button(action: {
+                                if let url = URL(string: "https://apps.apple.com/app/google-photos/id962194608") {
+                                    UIApplication.shared.open(url)
+                                }
+                            }) {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "arrow.down.app")
+                                    Text("Get Google Photos")
+                                }
+                                .font(.caption)
+                                .fontWeight(.medium)
+                            }
+                        }
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 30)
                         
                         Spacer()
                     }

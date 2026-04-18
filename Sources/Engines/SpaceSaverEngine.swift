@@ -28,7 +28,9 @@ actor SpaceSaverEngine {
         for i in 0..<maxToCheck { topVideos.append(videos.object(at: i)) }
         
         return await withTaskGroup(of: SizedAsset?.self) { group in
-            for asset in topVideos {
+            let maxConcurrent = 4
+            for i in 0..<min(maxConcurrent, topVideos.count) {
+                let asset = topVideos[i]
                 group.addTask {
                     let resources = PHAssetResource.assetResources(for: asset)
                     // KVC "fileSize" safely gets the byte size without triggering an iCloud download
@@ -42,8 +44,26 @@ actor SpaceSaverEngine {
             }
             
             var results: [SizedAsset] = []
+            var index = maxConcurrent
             for await sizedAsset in group {
                 if let sizedAsset = sizedAsset { results.append(sizedAsset) }
+                
+                // Keep the UI tick fluid
+                await Task.yield()
+                
+                if index < topVideos.count {
+                    let nextAsset = topVideos[index]
+                    group.addTask {
+                        let resources = PHAssetResource.assetResources(for: nextAsset)
+                        let totalBytes = resources.reduce(into: Int64(0)) { total, resource in
+                            if let size = resource.value(forKey: "fileSize") as? Int64 {
+                                total += size
+                            }
+                        }
+                        return totalBytes > 0 ? SizedAsset(id: nextAsset.localIdentifier, asset: nextAsset, sizeInBytes: totalBytes) : nil
+                    }
+                    index += 1
+                }
             }
             
             results.sort { $0.sizeInBytes > $1.sizeInBytes }

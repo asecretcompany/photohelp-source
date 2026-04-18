@@ -50,11 +50,13 @@ actor QualityEngine {
     /// Scans the most recent photos for blur using Laplacian variance.
     /// - Parameters:
     ///   - limit: Number of photos to scan. Pass nil to scan all (battery-intensive).
+    ///   - onItemFound: Called whenever a blurry issue is detected.
     ///   - progressHandler: Called on each processed photo with (current, total).
     func scanForBlurry(
         limit: Int?,
+        onItemFound: @escaping @Sendable (QualityIssue) -> Void,
         progressHandler: @escaping @Sendable (Int, Int) -> Void
-    ) async -> [QualityIssue] {
+    ) async {
         let fetchOptions = PHFetchOptions()
         fetchOptions.predicate = NSPredicate(
             format: "mediaType == %d",
@@ -63,50 +65,43 @@ actor QualityEngine {
         fetchOptions.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
 
         let allPhotos = PHAsset.fetchAssets(with: fetchOptions)
-        let totalToScan = limit != nil ? min(limit!, allPhotos.count) : allPhotos.count
-
-        guard totalToScan > 0 else { return [] }
+        let limitToScan = limit ?? allPhotos.count
 
         var assets: [PHAsset] = []
-        for i in 0..<totalToScan {
+        for i in 0..<allPhotos.count {
             let asset = allPhotos.object(at: i)
             if !ignoredStore.isGroupIgnored([asset.localIdentifier], context: .blurryPhotos) {
                 assets.append(asset)
             }
+            if assets.count >= limitToScan { break }
         }
 
-        // Process in batches of 50 to avoid memory pressure
-        let batchSize = 50
-        var allResults: [QualityIssue] = []
+        guard !assets.isEmpty else { return }
+
+        let maxConcurrent = 4
         var processedCount = 0
 
-        for batchStart in stride(from: 0, to: assets.count, by: batchSize) {
-            let batchEnd = min(batchStart + batchSize, assets.count)
-            let batch = Array(assets[batchStart..<batchEnd])
-
-            let batchResults = await withTaskGroup(of: QualityIssue?.self) { group in
-                for asset in batch {
-                    group.addTask {
-                        await self.analyzeBlur(asset: asset)
-                    }
-                }
-
-                var results: [QualityIssue] = []
-                for await result in group {
-                    if let result = result {
-                        results.append(result)
-                    }
-                }
-                return results
+        await withTaskGroup(of: QualityIssue?.self) { group in
+            for i in 0..<min(maxConcurrent, assets.count) {
+                group.addTask { await self.analyzeBlur(asset: assets[i]) }
             }
 
-            allResults.append(contentsOf: batchResults)
-            processedCount += batch.count
-            progressHandler(processedCount, totalToScan)
-        }
+            var index = maxConcurrent
+            for await result in group {
+                if let issue = result {
+                    onItemFound(issue)
+                }
 
-        // Sort by severity (worst first)
-        return allResults.sorted { $0.score < $1.score }
+                processedCount += 1
+                progressHandler(processedCount, limitToScan)
+
+                if index < assets.count {
+                    let nextAsset = assets[index]
+                    group.addTask { await self.analyzeBlur(asset: nextAsset) }
+                    index += 1
+                }
+            }
+        }
     }
 
     // MARK: - Eyes-Closed Detection
@@ -114,11 +109,13 @@ actor QualityEngine {
     /// Scans the most recent photos for faces with closed eyes.
     /// - Parameters:
     ///   - limit: Number of photos to scan. Pass nil to scan all (battery-intensive).
+    ///   - onItemFound: Called whenever an eyesClosed issue is detected.
     ///   - progressHandler: Called on each processed photo with (current, total).
     func scanForEyesClosed(
         limit: Int?,
+        onItemFound: @escaping @Sendable (QualityIssue) -> Void,
         progressHandler: @escaping @Sendable (Int, Int) -> Void
-    ) async -> [QualityIssue] {
+    ) async {
         let fetchOptions = PHFetchOptions()
         fetchOptions.predicate = NSPredicate(
             format: "mediaType == %d",
@@ -127,49 +124,43 @@ actor QualityEngine {
         fetchOptions.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
 
         let allPhotos = PHAsset.fetchAssets(with: fetchOptions)
-        let totalToScan = limit != nil ? min(limit!, allPhotos.count) : allPhotos.count
-
-        guard totalToScan > 0 else { return [] }
+        let limitToScan = limit ?? allPhotos.count
 
         var assets: [PHAsset] = []
-        for i in 0..<totalToScan {
+        for i in 0..<allPhotos.count {
             let asset = allPhotos.object(at: i)
             if !ignoredStore.isGroupIgnored([asset.localIdentifier], context: .eyesClosed) {
                 assets.append(asset)
             }
+            if assets.count >= limitToScan { break }
         }
 
-        // Process in batches of 50
-        let batchSize = 50
-        var allResults: [QualityIssue] = []
+        guard !assets.isEmpty else { return }
+
+        let maxConcurrent = 4
         var processedCount = 0
 
-        for batchStart in stride(from: 0, to: assets.count, by: batchSize) {
-            let batchEnd = min(batchStart + batchSize, assets.count)
-            let batch = Array(assets[batchStart..<batchEnd])
-
-            let batchResults = await withTaskGroup(of: QualityIssue?.self) { group in
-                for asset in batch {
-                    group.addTask {
-                        await self.analyzeEyesClosed(asset: asset)
-                    }
-                }
-
-                var results: [QualityIssue] = []
-                for await result in group {
-                    if let result = result {
-                        results.append(result)
-                    }
-                }
-                return results
+        await withTaskGroup(of: QualityIssue?.self) { group in
+            for i in 0..<min(maxConcurrent, assets.count) {
+                group.addTask { await self.analyzeEyesClosed(asset: assets[i]) }
             }
 
-            allResults.append(contentsOf: batchResults)
-            processedCount += batch.count
-            progressHandler(processedCount, totalToScan)
-        }
+            var index = maxConcurrent
+            for await result in group {
+                if let issue = result {
+                    onItemFound(issue)
+                }
 
-        return allResults.sorted { $0.score < $1.score }
+                processedCount += 1
+                progressHandler(processedCount, limitToScan)
+
+                if index < assets.count {
+                    let nextAsset = assets[index]
+                    group.addTask { await self.analyzeEyesClosed(asset: nextAsset) }
+                    index += 1
+                }
+            }
+        }
     }
 
     // MARK: - Ignore Helpers
@@ -202,7 +193,7 @@ actor QualityEngine {
 
     /// Analyzes a single photo for blur using Laplacian variance.
     /// The Laplacian operator highlights edges — a sharp photo has high variance, a blurry one has low.
-    private func analyzeBlur(asset: PHAsset) async -> QualityIssue? {
+    private nonisolated func analyzeBlur(asset: PHAsset) async -> QualityIssue? {
         guard let image = await requestThumbnail(for: asset, size: CGSize(width: 256, height: 256)) else {
             return nil
         }
@@ -229,111 +220,127 @@ actor QualityEngine {
             return nil
         }
 
-        // Render to bitmap and calculate variance
-        let extent = grayscale.extent
-        guard extent.width > 0, extent.height > 0 else { return nil }
+        // Render to bitmap and calculate variance on a background queue
+        return await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let extent = grayscale.extent
+                guard extent.width > 0, extent.height > 0 else {
+                    continuation.resume(returning: nil)
+                    return
+                }
 
-        // Sample center region (avoid edges which can have artifacts)
-        let sampleRect = extent.insetBy(dx: extent.width * 0.1, dy: extent.height * 0.1)
-        guard sampleRect.width > 0, sampleRect.height > 0 else { return nil }
+                // Sample center region (avoid edges which can have artifacts)
+                let sampleRect = extent.insetBy(dx: extent.width * 0.1, dy: extent.height * 0.1)
+                guard sampleRect.width > 0, sampleRect.height > 0 else {
+                    continuation.resume(returning: nil)
+                    return
+                }
 
-        let pixelCount = Int(sampleRect.width) * Int(sampleRect.height)
-        var pixelData = [UInt8](repeating: 0, count: pixelCount * 4)
+                let pixelCount = Int(sampleRect.width) * Int(sampleRect.height)
+                var pixelData = [UInt8](repeating: 0, count: pixelCount * 4)
 
-        ciContext.render(
-            laplacian,
-            toBitmap: &pixelData,
-            rowBytes: Int(sampleRect.width) * 4,
-            bounds: sampleRect,
-            format: .RGBA8,
-            colorSpace: CGColorSpaceCreateDeviceRGB()
-        )
+                self.ciContext.render(
+                    laplacian,
+                    toBitmap: &pixelData,
+                    rowBytes: Int(sampleRect.width) * 4,
+                    bounds: sampleRect,
+                    format: .RGBA8,
+                    colorSpace: CGColorSpaceCreateDeviceRGB()
+                )
 
-        // Calculate variance of the red channel (grayscale, so R=G=B)
-        var sum: Float = 0
-        var sumSquared: Float = 0
-        let count = Float(pixelCount)
+                // Calculate variance of the red channel (grayscale, so R=G=B)
+                var sum: Float = 0
+                var sumSquared: Float = 0
+                let count = Float(pixelCount)
 
-        for i in stride(from: 0, to: pixelData.count, by: 4) {
-            let value = Float(pixelData[i])
-            sum += value
-            sumSquared += value * value
+                for i in stride(from: 0, to: pixelData.count, by: 4) {
+                    let value = Float(pixelData[i])
+                    sum += value
+                    sumSquared += value * value
+                }
+
+                let mean = sum / count
+                let variance = (sumSquared / count) - (mean * mean)
+
+                // Classify by thresholds
+                if variance < self.veryBlurryThreshold {
+                    continuation.resume(returning: QualityIssue(
+                        id: asset.localIdentifier,
+                        asset: asset,
+                        issue: .blurry(severity: .veryBlurry),
+                        score: variance / self.slightlySoftThreshold
+                    ))
+                } else if variance < self.slightlySoftThreshold {
+                    continuation.resume(returning: QualityIssue(
+                        id: asset.localIdentifier,
+                        asset: asset,
+                        issue: .blurry(severity: .slightlySoft),
+                        score: variance / self.slightlySoftThreshold
+                    ))
+                } else {
+                    continuation.resume(returning: nil)  // Sharp enough — don't flag
+                }
+            }
         }
-
-        let mean = sum / count
-        let variance = (sumSquared / count) - (mean * mean)
-
-        // Classify by thresholds
-        if variance < veryBlurryThreshold {
-            return QualityIssue(
-                id: asset.localIdentifier,
-                asset: asset,
-                issue: .blurry(severity: .veryBlurry),
-                score: variance / slightlySoftThreshold
-            )
-        } else if variance < slightlySoftThreshold {
-            return QualityIssue(
-                id: asset.localIdentifier,
-                asset: asset,
-                issue: .blurry(severity: .slightlySoft),
-                score: variance / slightlySoftThreshold
-            )
-        }
-
-        return nil  // Sharp enough — don't flag
     }
 
     // MARK: - Private: Eyes-Closed Analysis
 
     /// Analyzes a single photo for faces with closed eyes using Vision face landmarks.
-    private func analyzeEyesClosed(asset: PHAsset) async -> QualityIssue? {
+    private nonisolated func analyzeEyesClosed(asset: PHAsset) async -> QualityIssue? {
         // Use 512x512 — faces need more resolution than blur detection
         guard let image = await requestThumbnail(for: asset, size: CGSize(width: 512, height: 512)) else {
             return nil
         }
         guard let cgImage = image.cgImage else { return nil }
 
-        let request = VNDetectFaceLandmarksRequest()
+        return await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let request = VNDetectFaceLandmarksRequest()
 
-        let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
-        do {
-            try handler.perform([request])
-        } catch {
-            return nil
-        }
+                let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+                do {
+                    try handler.perform([request])
+                } catch {
+                    continuation.resume(returning: nil)
+                    return
+                }
 
-        guard let results = request.results, !results.isEmpty else {
-            return nil  // No faces detected
-        }
+                guard let results = request.results, !results.isEmpty else {
+                    continuation.resume(returning: nil)  // No faces detected
+                    return
+                }
 
-        var closedEyeCount = 0
+                var closedEyeCount = 0
 
-        for face in results {
-            guard let landmarks = face.landmarks else { continue }
+                for face in results {
+                    guard let landmarks = face.landmarks else { continue }
 
-            let leftEyeClosed = isEyeClosed(landmarks.leftEye)
-            let rightEyeClosed = isEyeClosed(landmarks.rightEye)
+                    let leftEyeClosed = self.isEyeClosed(landmarks.leftEye)
+                    let rightEyeClosed = self.isEyeClosed(landmarks.rightEye)
 
-            if leftEyeClosed || rightEyeClosed {
-                closedEyeCount += 1
+                    if leftEyeClosed || rightEyeClosed {
+                        closedEyeCount += 1
+                    }
+                }
+
+                if closedEyeCount > 0 {
+                    continuation.resume(returning: QualityIssue(
+                        id: asset.localIdentifier,
+                        asset: asset,
+                        issue: .eyesClosed(faceCount: closedEyeCount),
+                        score: Float(results.count - closedEyeCount) / Float(results.count)
+                    ))
+                } else {
+                    continuation.resume(returning: nil)
+                }
             }
         }
-
-        if closedEyeCount > 0 {
-            return QualityIssue(
-                id: asset.localIdentifier,
-                asset: asset,
-                issue: .eyesClosed(faceCount: closedEyeCount),
-                score: Float(results.count - closedEyeCount) / Float(results.count)
-            )
-        }
-
-        return nil
     }
 
     /// Determines if an eye is closed by calculating the Eye Aspect Ratio (EAR).
     /// EAR measures the ratio of vertical eye opening to horizontal eye width.
-    private func isEyeClosed(_ eye: VNFaceLandmarkRegion2D?) -> Bool {
+    private nonisolated func isEyeClosed(_ eye: VNFaceLandmarkRegion2D?) -> Bool {
         guard let eye = eye else { return false }
         let points = eye.normalizedPoints
 
@@ -353,14 +360,14 @@ actor QualityEngine {
         return Float(ear) < eyeClosedEARThreshold
     }
 
-    private func distance(_ a: CGPoint, _ b: CGPoint) -> CGFloat {
+    private nonisolated func distance(_ a: CGPoint, _ b: CGPoint) -> CGFloat {
         sqrt(pow(a.x - b.x, 2) + pow(a.y - b.y, 2))
     }
 
     // MARK: - Private: Thumbnail Loading
 
     /// Requests a thumbnail image from PhotoKit at the specified size.
-    private func requestThumbnail(for asset: PHAsset, size: CGSize) async -> UIImage? {
+    private nonisolated func requestThumbnail(for asset: PHAsset, size: CGSize) async -> UIImage? {
         await withCheckedContinuation { continuation in
             let options = PHImageRequestOptions()
             options.isNetworkAccessAllowed = false  // Don't trigger iCloud downloads

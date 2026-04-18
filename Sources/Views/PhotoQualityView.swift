@@ -428,21 +428,39 @@ struct PhotoQualityView: View {
         Task {
             switch type {
             case .blurry:
-                let results = await engine.scanForBlurry(limit: limit) { current, total in
-                    Task { @MainActor in
-                        scanProgress = (current: current, total: total)
+                blurryPhotos = []
+                await engine.scanForBlurry(
+                    limit: limit,
+                    onItemFound: { issue in
+                        Task { @MainActor in
+                            blurryPhotos.append(issue)
+                            blurryPhotos.sort { $0.score < $1.score }
+                        }
+                    },
+                    progressHandler: { current, total in
+                        Task { @MainActor in
+                            scanProgress = (current: current, total: total)
+                        }
                     }
-                }
-                blurryPhotos = results
+                )
                 ignoredBlurryCount = await engine.ignoredBlurryCount
 
             case .eyesClosed:
-                let results = await engine.scanForEyesClosed(limit: limit) { current, total in
-                    Task { @MainActor in
-                        scanProgress = (current: current, total: total)
+                eyesClosedPhotos = []
+                await engine.scanForEyesClosed(
+                    limit: limit,
+                    onItemFound: { issue in
+                        Task { @MainActor in
+                            eyesClosedPhotos.append(issue)
+                            eyesClosedPhotos.sort { $0.score < $1.score }
+                        }
+                    },
+                    progressHandler: { current, total in
+                        Task { @MainActor in
+                            scanProgress = (current: current, total: total)
+                        }
                     }
-                }
-                eyesClosedPhotos = results
+                )
                 ignoredEyesClosedCount = await engine.ignoredEyesClosedCount
             }
 
