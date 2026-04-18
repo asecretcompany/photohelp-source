@@ -75,8 +75,25 @@ struct HomeView: View {
                         )
                     }
                     
-
-
+                    // Screenshot Purge
+                    NavigationLink(destination: ScreenshotPurgeView()) {
+                        FeatureCard(
+                            icon: "camera.viewfinder",
+                            iconColor: .indigo,
+                            title: "Screenshot Purge",
+                            description: "Find and sort your screenshots. Keep receipts, delete the junk."
+                        )
+                    }
+                    
+                    // Photo Quality
+                    NavigationLink(destination: PhotoQualityView()) {
+                        FeatureCard(
+                            icon: "eye.trianglebadge.exclamationmark",
+                            iconColor: .red,
+                            title: "Photo Quality",
+                            description: "Find blurry photos and shots where someone blinked."
+                        )
+                    }
                     
                     // Settings
                     NavigationLink(destination: SettingsView(permissionsManager: permissionsManager)) {

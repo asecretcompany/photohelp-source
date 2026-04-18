@@ -12,6 +12,10 @@ final class IgnoredAssetsStore {
         case exactDuplicates = "ignored_exact_duplicates"
         case nearMatches     = "ignored_near_matches"
         case spaceHogs       = "ignored_space_hogs"
+        case screenshots     = "ignored_screenshots"
+        case blurryPhotos    = "ignored_blurry"
+        case eyesClosed      = "ignored_eyes_closed"
+        case messagingJunk   = "ignored_messaging_junk"
     }
     
     static let shared = IgnoredAssetsStore()

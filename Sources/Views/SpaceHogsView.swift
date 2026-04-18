@@ -8,7 +8,26 @@ struct SpaceHogsView: View {
     @State private var hasScanned = false
     @State private var ignoredCount = 0
     
+    // Compression state
+    @State private var compressionTarget: SpaceSaverEngine.SizedAsset?
+    @State private var compressionPreview: CompressionEngine.CompressionPreview?
+    @State private var selectedQuality: CompressionEngine.CompressionQuality = .better
+    @State private var isEstimating = false
+    @State private var isCompressing = false
+    @State private var compressionProgress: Float = 0
+    @State private var compressionCurrentIndex = 0
+    @State private var compressionTotalCount = 0
+    @State private var showCompressionSheet = false
+    @State private var compressionResult: CompressionResultInfo?
+    
     private let engine = SpaceSaverEngine()
+    private let compressionEngine = CompressionEngine()
+    
+    struct CompressionResultInfo {
+        let savedBytes: Int64
+        let isError: Bool
+        let message: String
+    }
     
     var body: some View {
         VStack {
@@ -113,6 +132,8 @@ struct SpaceHogsView: View {
                                     ignoredCount += 1
                                 }
                             }
+                        }, onCompress: {
+                            beginCompression(for: hog)
                         })
                         .swipeActions(edge: .leading) {
                             Button {
@@ -135,6 +156,15 @@ struct SpaceHogsView: View {
             ignoredCount = await engine.ignoredSpaceHogCount
         }
         .navigationTitle("Space Hogs")
+        .sheet(isPresented: $showCompressionSheet) {
+            compressionSheet
+        }
+        .overlay(alignment: .bottom) {
+            if let result = compressionResult {
+                compressionResultBanner(result)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
     }
     
     private func runScan() {
@@ -168,6 +198,237 @@ struct SpaceHogsView: View {
         }
     }
     
+    // MARK: - Compression Flow
+    
+    private func beginCompression(for hog: SpaceSaverEngine.SizedAsset) {
+        compressionTarget = hog
+        isEstimating = true
+        showCompressionSheet = true
+        
+        Task {
+            let preview = await compressionEngine.estimateCompression(for: hog.asset)
+            await MainActor.run {
+                compressionPreview = preview
+                isEstimating = false
+            }
+        }
+    }
+    
+    private func runCompression() {
+        guard let target = compressionTarget else { return }
+        isCompressing = true
+        compressionProgress = 0
+        
+        Task {
+            let result = await compressionEngine.compressVideos(
+                [target.asset],
+                targetQuality: selectedQuality
+            ) { progress, index, total in
+                Task { @MainActor in
+                    compressionProgress = progress
+                    compressionCurrentIndex = index
+                    compressionTotalCount = total
+                }
+            }
+            
+            await MainActor.run {
+                isCompressing = false
+                showCompressionSheet = false
+                
+                switch result {
+                case .success(let savedBytes):
+                    // Remove from list since original was deleted
+                    withAnimation {
+                        spaceHogs.removeAll { $0.id == target.id }
+                    }
+                    compressionResult = CompressionResultInfo(
+                        savedBytes: savedBytes,
+                        isError: false,
+                        message: "Saved \(formattedSize(savedBytes))"
+                    )
+                case .failure(let error):
+                    compressionResult = CompressionResultInfo(
+                        savedBytes: 0,
+                        isError: true,
+                        message: error.localizedDescription
+                    )
+                }
+                
+                let generator = UINotificationFeedbackGenerator()
+                generator.notificationOccurred(compressionResult?.isError == true ? .error : .success)
+                
+                // Auto-dismiss banner after 3 seconds
+                Task {
+                    try? await Task.sleep(nanoseconds: 3_000_000_000)
+                    await MainActor.run {
+                        withAnimation { compressionResult = nil }
+                    }
+                }
+            }
+        }
+    }
+    
+    // MARK: - Compression Sheet
+    
+    @ViewBuilder
+    private var compressionSheet: some View {
+        NavigationView {
+            VStack(spacing: 16) {
+                if isEstimating {
+                    Spacer()
+                    ProgressView("Analyzing video...")
+                        .progressViewStyle(CircularProgressViewStyle())
+                    Spacer()
+                } else if isCompressing {
+                    Spacer()
+                    VStack(spacing: 16) {
+                        ProgressView(value: Double(compressionProgress))
+                            .progressViewStyle(LinearProgressViewStyle())
+                            .padding(.horizontal, 40)
+                        
+                        Text("Compressing... \(Int(compressionProgress * 100))%")
+                            .font(.headline)
+                        
+                        Text("Do not close the app. This may take a few minutes for large videos.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 32)
+                    }
+                    Spacer()
+                } else if let preview = compressionPreview {
+                    compressionPreviewContent(preview)
+                } else {
+                    Spacer()
+                    Text("Could not analyze this video.")
+                        .foregroundColor(.secondary)
+                    Spacer()
+                }
+            }
+            .navigationTitle("Compress Video")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        showCompressionSheet = false
+                    }
+                    .disabled(isCompressing)
+                }
+            }
+        }
+    }
+    
+    private func compressionPreviewContent(_ preview: CompressionEngine.CompressionPreview) -> some View {
+        VStack(spacing: 16) {
+            // Video info
+            VStack(spacing: 4) {
+                let minutes = Int(preview.duration / 60)
+                let seconds = Int(preview.duration.truncatingRemainder(dividingBy: 60))
+                Text("\(minutes)m \(seconds)s video • \(preview.originalResolution)")
+                    .font(.headline)
+                Text("Current size: \(formattedSize(preview.originalBytes))")
+                    .font(.body)
+                    .foregroundColor(.orange)
+            }
+            .padding(.top, 8)
+            
+            Divider()
+            
+            // Quality picker
+            Text("Choose quality")
+                .font(.headline)
+            
+            ForEach(CompressionEngine.CompressionQuality.allCases) { quality in
+                let estimatedSize = preview.estimatedBytes(for: quality)
+                let savings = preview.savingsBytes(for: quality)
+                let savingsPercent = preview.savingsPercent(for: quality)
+                
+                Button(action: { selectedQuality = quality }) {
+                    HStack {
+                        Image(systemName: selectedQuality == quality ? "checkmark.circle.fill" : "circle")
+                            .foregroundColor(selectedQuality == quality ? .indigo : .secondary)
+                        
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(quality.rawValue)
+                                .font(.body)
+                                .fontWeight(.medium)
+                            Text("~\(formattedSize(estimatedSize)) • Save ~\(savingsPercent)%")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                        
+                        Spacer()
+                        
+                        if savings > 0 {
+                            Text("-\(formattedSize(savings))")
+                                .font(.subheadline)
+                                .fontWeight(.semibold)
+                                .foregroundColor(.green)
+                        }
+                    }
+                    .padding()
+                    .background(
+                        RoundedRectangle(cornerRadius: 12)
+                            .fill(selectedQuality == quality ? Color.indigo.opacity(0.08) : Color(.systemGray6))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(selectedQuality == quality ? Color.indigo : Color.clear, lineWidth: 2)
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal)
+            
+            Spacer()
+            
+            // Warning
+            HStack(spacing: 6) {
+                Image(systemName: "info.circle.fill")
+                    .foregroundColor(.blue)
+                    .font(.caption)
+                Text("The original video goes to Recently Deleted (30 days to recover).")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+            .padding(.horizontal)
+            
+            // Compress button
+            Button(action: { runCompression() }) {
+                HStack {
+                    Image(systemName: "arrow.down.right.and.arrow.up.left")
+                    let savings = preview.savingsBytes(for: selectedQuality)
+                    Text("Compress — Save ~\(formattedSize(savings))")
+                }
+                .font(.title3)
+                .fontWeight(.semibold)
+                .foregroundColor(.white)
+                .padding()
+                .frame(maxWidth: .infinity, minHeight: 60)
+                .background(Color.indigo)
+                .cornerRadius(12)
+            }
+            .padding(.horizontal)
+            .padding(.bottom, 8)
+        }
+    }
+    
+    // MARK: - Result Banner
+    
+    private func compressionResultBanner(_ info: CompressionResultInfo) -> some View {
+        HStack {
+            Image(systemName: info.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                .foregroundColor(info.isError ? .orange : .green)
+            Text(info.message)
+                .font(.subheadline)
+                .fontWeight(.medium)
+        }
+        .padding()
+        .background(.ultraThinMaterial)
+        .cornerRadius(12)
+        .padding(.bottom, 80)
+    }
+    
     private func formattedSize(_ bytes: Int64) -> String {
         let formatter = ByteCountFormatter()
         formatter.allowedUnits = [.useGB, .useMB]
@@ -180,6 +441,7 @@ struct SpaceHogRow: View {
     let sizedAsset: SpaceSaverEngine.SizedAsset
     let onDelete: () -> Void
     var onIgnore: (() -> Void)? = nil
+    var onCompress: (() -> Void)? = nil
     
     var body: some View {
         HStack(spacing: 12) {
@@ -204,6 +466,19 @@ struct SpaceHogRow: View {
             }
             
             Spacer()
+            
+            // Compress button
+            if let onCompress = onCompress {
+                Button(action: onCompress) {
+                    Image(systemName: "arrow.down.right.and.arrow.up.left")
+                        .font(.body)
+                        .foregroundColor(.indigo)
+                        .padding(8)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .background(Color.indigo.opacity(0.1))
+                        .cornerRadius(8)
+                }
+            }
             
             // Ignore button
             if let onIgnore = onIgnore {
