@@ -71,7 +71,7 @@ struct HomeView: View {
                             icon: "chart.bar.doc.horizontal",
                             iconColor: .orange,
                             title: "Space Hogs",
-                            description: "Find the biggest videos eating up your storage."
+                            description: "Find videos and photos eating up your storage."
                         )
                     }
                     

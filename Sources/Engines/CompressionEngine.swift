@@ -161,6 +161,110 @@ actor CompressionEngine {
         return .success(totalSaved)
     }
 
+    /// Compresses a single video and saves it to the photo library WITHOUT deleting the original.
+    /// The caller is responsible for deleting the original after the user confirms.
+    func compressAndSave(
+        _ asset: PHAsset,
+        targetQuality: CompressionQuality,
+        progressHandler: @escaping @Sendable (Float, Int, Int) -> Void
+    ) async -> Result<Int64, Error> {
+        if let error = checkDiskSpace(for: asset) {
+            return .failure(error)
+        }
+
+        let result = await compressAndSaveOnly(
+            asset,
+            targetQuality: targetQuality
+        ) { progress in
+            progressHandler(progress, 0, 1)
+        }
+
+        switch result {
+        case .success(let savedBytes):
+            addToTotalBytesSaved(savedBytes)
+            return .success(savedBytes)
+        case .failure(let error):
+            return .failure(error)
+        }
+    }
+
+    // MARK: - Two-Step Compression (export → delete → transcode)
+
+    /// Exports the original video to a temp file. Caller owns the returned URL and must clean it up.
+    func exportOriginal(asset: PHAsset) async -> URL? {
+        return await exportVideoToTemp(asset: asset)
+    }
+
+    /// Transcodes an already-exported temp file and saves the result to the photo library.
+    /// The caller should have already deleted the original (or obtained user consent).
+    func compressFromExportedFile(
+        _ inputURL: URL,
+        originalAsset: PHAsset,
+        targetQuality: CompressionQuality,
+        progressHandler: @escaping @Sendable (Float) -> Void
+    ) async -> Result<Int64, Error> {
+        let originalSize = (try? FileManager.default.attributesOfItem(atPath: inputURL.path)[.size] as? Int64) ?? 0
+
+        let tempOutputURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("compressed_\(UUID().uuidString).mov")
+
+        defer {
+            try? FileManager.default.removeItem(at: tempOutputURL)
+        }
+
+        let avAsset = AVURLAsset(url: inputURL)
+
+        guard let exportSession = AVAssetExportSession(
+            asset: avAsset,
+            presetName: targetQuality.exportPreset
+        ) else {
+            return .failure(CompressionError.exportSessionCreationFailed)
+        }
+
+        exportSession.outputURL = tempOutputURL
+        exportSession.outputFileType = .mov
+        exportSession.shouldOptimizeForNetworkUse = true
+
+        // Monitor progress
+        let progressTask = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                progressHandler(exportSession.progress)
+            }
+        }
+
+        await exportSession.export()
+        progressTask.cancel()
+
+        guard exportSession.status == .completed else {
+            let errorMsg = exportSession.error?.localizedDescription ?? "Unknown export error"
+            return .failure(CompressionError.transcodingFailed(errorMsg))
+        }
+
+        let compressedSize = (try? FileManager.default.attributesOfItem(atPath: tempOutputURL.path)[.size] as? Int64) ?? 0
+
+        guard compressedSize > 0, compressedSize < originalSize else {
+            return .failure(CompressionError.noSavings)
+        }
+
+        let savedBytes = originalSize - compressedSize
+
+        // Save compressed video to photo library
+        do {
+            try await PHPhotoLibrary.shared().performChanges {
+                let request = PHAssetCreationRequest.forAsset()
+                request.addResource(with: .video, fileURL: tempOutputURL, options: nil)
+                request.creationDate = originalAsset.creationDate
+                request.location = originalAsset.location
+            }
+        } catch {
+            return .failure(CompressionError.saveFailed(error.localizedDescription))
+        }
+
+        addToTotalBytesSaved(savedBytes)
+        return .success(savedBytes)
+    }
+
     // MARK: - Private: Single Video Compression
 
     private func compressSingleVideo(
@@ -246,6 +350,86 @@ actor CompressionEngine {
             }
         }
         _ = await deleteSuccess.value
+
+        return .success(savedBytes)
+    }
+
+    /// Compresses and saves to photo library WITHOUT deleting the original.
+    private func compressAndSaveOnly(
+        _ asset: PHAsset,
+        targetQuality: CompressionQuality,
+        progressHandler: @escaping @Sendable (Float) -> Void
+    ) async -> Result<Int64, Error> {
+        // 1. Export the original video to a temp file
+        guard let tempInputURL = await exportVideoToTemp(asset: asset) else {
+            return .failure(CompressionError.exportFailed)
+        }
+
+        defer {
+            try? FileManager.default.removeItem(at: tempInputURL)
+        }
+
+        let originalSize = (try? FileManager.default.attributesOfItem(atPath: tempInputURL.path)[.size] as? Int64) ?? 0
+
+        // 2. Transcode to the target quality
+        let tempOutputURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("compressed_\(UUID().uuidString).mov")
+
+        defer {
+            try? FileManager.default.removeItem(at: tempOutputURL)
+        }
+
+        let avAsset = AVURLAsset(url: tempInputURL)
+
+        guard let exportSession = AVAssetExportSession(
+            asset: avAsset,
+            presetName: targetQuality.exportPreset
+        ) else {
+            return .failure(CompressionError.exportSessionCreationFailed)
+        }
+
+        exportSession.outputURL = tempOutputURL
+        exportSession.outputFileType = .mov
+        exportSession.shouldOptimizeForNetworkUse = true
+
+        // Monitor progress
+        let progressTask = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 250_000_000) // 0.25s
+                progressHandler(exportSession.progress)
+            }
+        }
+
+        // 3. Run the export
+        await exportSession.export()
+        progressTask.cancel()
+
+        guard exportSession.status == .completed else {
+            let errorMsg = exportSession.error?.localizedDescription ?? "Unknown export error"
+            return .failure(CompressionError.transcodingFailed(errorMsg))
+        }
+
+        let compressedSize = (try? FileManager.default.attributesOfItem(atPath: tempOutputURL.path)[.size] as? Int64) ?? 0
+
+        // Sanity check: don't replace if compressed is larger
+        guard compressedSize > 0, compressedSize < originalSize else {
+            return .failure(CompressionError.noSavings)
+        }
+
+        let savedBytes = originalSize - compressedSize
+
+        // 4. Save compressed video to photo library (no delete — caller handles that)
+        do {
+            try await PHPhotoLibrary.shared().performChanges {
+                let request = PHAssetCreationRequest.forAsset()
+                request.addResource(with: .video, fileURL: tempOutputURL, options: nil)
+                // Copy creation date from original
+                request.creationDate = asset.creationDate
+                request.location = asset.location
+            }
+        } catch {
+            return .failure(CompressionError.saveFailed(error.localizedDescription))
+        }
 
         return .success(savedBytes)
     }

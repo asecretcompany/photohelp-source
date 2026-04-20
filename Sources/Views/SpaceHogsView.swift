@@ -2,17 +2,29 @@ import SwiftUI
 import Photos
 import UIKit
 
+enum SpaceHogTab: String, CaseIterable {
+    case videos = "Videos"
+    case photos = "Photos"
+}
+
 struct SpaceHogsView: View {
+    @State private var selectedTab: SpaceHogTab = .videos
+    
+    // Video state
     @State private var spaceHogs: [SpaceSaverEngine.SizedAsset] = []
     @State private var isScanning = false
     @State private var hasScanned = false
     @State private var ignoredCount = 0
+    
+    // Deletion state — prevents interaction while system delete dialog is pending
+    @State private var isDeleting = false
     
     // Compression state
     @State private var compressionTarget: SpaceSaverEngine.SizedAsset?
     @State private var compressionPreview: CompressionEngine.CompressionPreview?
     @State private var selectedQuality: CompressionEngine.CompressionQuality = .better
     @State private var isEstimating = false
+    @State private var isPreparing = false
     @State private var isCompressing = false
     @State private var compressionProgress: Float = 0
     @State private var compressionCurrentIndex = 0
@@ -30,6 +42,31 @@ struct SpaceHogsView: View {
     }
     
     var body: some View {
+        VStack(spacing: 0) {
+            // Tab picker
+            Picker("Mode", selection: $selectedTab) {
+                ForEach(SpaceHogTab.allCases, id: \.self) { tab in
+                    Text(tab.rawValue).tag(tab)
+                }
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal)
+            .padding(.top, 8)
+            .padding(.bottom, 4)
+            
+            if selectedTab == .videos {
+                videoContent
+            } else {
+                PhotoSpaceHogsContent()
+            }
+        }
+        .navigationTitle("Space Hogs")
+    }
+    
+    // MARK: - Video Content
+    
+    @ViewBuilder
+    private var videoContent: some View {
         VStack {
             if isScanning {
                 Spacer()
@@ -68,14 +105,46 @@ struct SpaceHogsView: View {
             } else if spaceHogs.isEmpty {
                 Spacer()
                 VStack(spacing: 16) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 60))
-                        .foregroundColor(.green)
-                    Text("No large videos found!")
-                        .font(.title2)
-                    Text("Your storage looks great.")
-                        .font(.body)
-                        .foregroundColor(.secondary)
+                    if ignoredCount > 0 {
+                        // All results were filtered by ignore — let user clear and rescan
+                        Image(systemName: "eye.slash.circle.fill")
+                            .font(.system(size: 60))
+                            .foregroundColor(.orange)
+                        Text("All videos are hidden")
+                            .font(.title2)
+                        Text("\(ignoredCount) video\(ignoredCount == 1 ? "" : "s") ignored.")
+                            .font(.body)
+                            .foregroundColor(.secondary)
+                        Button(action: {
+                            Task {
+                                await engine.clearIgnoredSpaceHogs()
+                                ignoredCount = 0
+                                runScan()
+                            }
+                        }) {
+                            HStack {
+                                Image(systemName: "arrow.counterclockwise")
+                                Text("Clear & Rescan")
+                            }
+                            .font(.title3)
+                            .fontWeight(.semibold)
+                            .foregroundColor(.white)
+                            .padding()
+                            .frame(maxWidth: .infinity, minHeight: 60)
+                            .background(Color.orange)
+                            .cornerRadius(12)
+                        }
+                        .padding(.horizontal, 40)
+                    } else {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 60))
+                            .foregroundColor(.green)
+                        Text("No large videos found!")
+                            .font(.title2)
+                        Text("Your storage looks great.")
+                            .font(.body)
+                            .foregroundColor(.secondary)
+                    }
                 }
                 Spacer()
             } else {
@@ -122,7 +191,7 @@ struct SpaceHogsView: View {
                 
                 List {
                     ForEach(Array(spaceHogs.enumerated()), id: \.element.id) { index, hog in
-                        SpaceHogRow(sizedAsset: hog, onDelete: {
+                        SpaceHogRow(sizedAsset: hog, isDisabled: isDeleting, onDelete: {
                             deleteAsset(hog)
                         }, onIgnore: {
                             Task {
@@ -155,7 +224,6 @@ struct SpaceHogsView: View {
         .task(id: hasScanned) {
             ignoredCount = await engine.ignoredSpaceHogCount
         }
-        .navigationTitle("Space Hogs")
         .sheet(isPresented: $showCompressionSheet) {
             compressionSheet
         }
@@ -184,15 +252,21 @@ struct SpaceHogsView: View {
     }
     
     private func deleteAsset(_ sizedAsset: SpaceSaverEngine.SizedAsset) {
+        guard !isDeleting else { return }
+        
         // Haptic on destructive action
         let generator = UIImpactFeedbackGenerator(style: .medium)
         generator.impactOccurred()
         
+        isDeleting = true
         Task {
             let success = await DeletionEngine.deleteAssetsSafely(assetsToDelete: [sizedAsset.asset])
-            if success {
-                await MainActor.run {
-                    spaceHogs.removeAll { $0.id == sizedAsset.id }
+            await MainActor.run {
+                isDeleting = false
+                if success {
+                    withAnimation {
+                        spaceHogs.removeAll { $0.id == sizedAsset.id }
+                    }
                 }
             }
         }
@@ -201,7 +275,10 @@ struct SpaceHogsView: View {
     // MARK: - Compression Flow
     
     private func beginCompression(for hog: SpaceSaverEngine.SizedAsset) {
+        guard !isDeleting else { return }
+        
         compressionTarget = hog
+        compressionPreview = nil  // Reset stale preview from previous attempt
         isEstimating = true
         showCompressionSheet = true
         
@@ -216,20 +293,60 @@ struct SpaceHogsView: View {
     
     private func runCompression() {
         guard let target = compressionTarget else { return }
-        isCompressing = true
-        compressionProgress = 0
+        isPreparing = true
         
         Task {
-            let result = await compressionEngine.compressVideos(
-                [target.asset],
+            // Step 1: Export original to temp file (fast, just copies local data)
+            guard let tempURL = await compressionEngine.exportOriginal(asset: target.asset) else {
+                await MainActor.run {
+                    isPreparing = false
+                    compressionResult = CompressionResultInfo(
+                        savedBytes: 0,
+                        isError: true,
+                        message: "Could not export the original video."
+                    )
+                    autoDismissBanner()
+                }
+                return
+            }
+            
+            await MainActor.run { isPreparing = false }
+            
+            // Step 2: Show system delete dialog — user sees this BEFORE compression starts
+            let deleteApproved = await DeletionEngine.deleteAssetsSafely(assetsToDelete: [target.asset])
+            
+            if !deleteApproved {
+                // User declined — clean up temp file and cancel
+                try? FileManager.default.removeItem(at: tempURL)
+                await MainActor.run {
+                    compressionResult = CompressionResultInfo(
+                        savedBytes: 0,
+                        isError: false,
+                        message: "Compression cancelled."
+                    )
+                    autoDismissBanner()
+                }
+                return
+            }
+            
+            // Step 3: User approved — now compress with progress
+            await MainActor.run {
+                isCompressing = true
+                compressionProgress = 0
+            }
+            
+            let result = await compressionEngine.compressFromExportedFile(
+                tempURL,
+                originalAsset: target.asset,
                 targetQuality: selectedQuality
-            ) { progress, index, total in
+            ) { progress in
                 Task { @MainActor in
                     compressionProgress = progress
-                    compressionCurrentIndex = index
-                    compressionTotalCount = total
                 }
             }
+            
+            // Clean up temp file
+            try? FileManager.default.removeItem(at: tempURL)
             
             await MainActor.run {
                 isCompressing = false
@@ -237,7 +354,6 @@ struct SpaceHogsView: View {
                 
                 switch result {
                 case .success(let savedBytes):
-                    // Remove from list since original was deleted
                     withAnimation {
                         spaceHogs.removeAll { $0.id == target.id }
                     }
@@ -256,14 +372,16 @@ struct SpaceHogsView: View {
                 
                 let generator = UINotificationFeedbackGenerator()
                 generator.notificationOccurred(compressionResult?.isError == true ? .error : .success)
-                
-                // Auto-dismiss banner after 3 seconds
-                Task {
-                    try? await Task.sleep(nanoseconds: 3_000_000_000)
-                    await MainActor.run {
-                        withAnimation { compressionResult = nil }
-                    }
-                }
+                autoDismissBanner()
+            }
+        }
+    }
+    
+    private func autoDismissBanner() {
+        Task {
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            await MainActor.run {
+                withAnimation { compressionResult = nil }
             }
         }
     }
@@ -277,6 +395,11 @@ struct SpaceHogsView: View {
                 if isEstimating {
                     Spacer()
                     ProgressView("Analyzing video...")
+                        .progressViewStyle(CircularProgressViewStyle())
+                    Spacer()
+                } else if isPreparing {
+                    Spacer()
+                    ProgressView("Preparing...")
                         .progressViewStyle(CircularProgressViewStyle())
                     Spacer()
                 } else if isCompressing {
@@ -312,7 +435,7 @@ struct SpaceHogsView: View {
                     Button("Cancel") {
                         showCompressionSheet = false
                     }
-                    .disabled(isCompressing)
+                    .disabled(isCompressing || isPreparing)
                 }
             }
         }
@@ -382,12 +505,12 @@ struct SpaceHogsView: View {
             
             Spacer()
             
-            // Warning
+            // Info
             HStack(spacing: 6) {
                 Image(systemName: "info.circle.fill")
                     .foregroundColor(.blue)
                     .font(.caption)
-                Text("The original video goes to Recently Deleted (30 days to recover).")
+                Text("You’ll be asked to confirm deleting the original. It moves to Recently Deleted for 30 days.")
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
@@ -396,7 +519,7 @@ struct SpaceHogsView: View {
             // Compress button
             Button(action: { runCompression() }) {
                 HStack {
-                    Image(systemName: "arrow.down.right.and.arrow.up.left")
+                    Image(systemName: "rectangle.compress.vertical")
                     let savings = preview.savingsBytes(for: selectedQuality)
                     Text("Compress — Save ~\(formattedSize(savings))")
                 }
@@ -439,73 +562,97 @@ struct SpaceHogsView: View {
 
 struct SpaceHogRow: View {
     let sizedAsset: SpaceSaverEngine.SizedAsset
+    var isDisabled: Bool = false
     let onDelete: () -> Void
     var onIgnore: (() -> Void)? = nil
     var onCompress: (() -> Void)? = nil
     
     var body: some View {
-        HStack(spacing: 12) {
-            // Video thumbnail
-            AssetThumbnailView(asset: sizedAsset.asset)
-                .frame(width: 60, height: 60)
-                .clipped()
-                .cornerRadius(8)
-            
-            VStack(alignment: .leading, spacing: 4) {
-                // Duration
-                let minutes = Int(sizedAsset.asset.duration / 60)
-                let seconds = Int(sizedAsset.asset.duration.truncatingRemainder(dividingBy: 60))
-                Text("\(minutes)m \(seconds)s video")
-                    .font(.headline)
+        VStack(spacing: 10) {
+            HStack(spacing: 12) {
+                // Video thumbnail
+                AssetThumbnailView(asset: sizedAsset.asset)
+                    .frame(width: 60, height: 60)
+                    .clipped()
+                    .cornerRadius(8)
                 
-                // Human-readable size
-                Text(formattedSize(sizedAsset.sizeInBytes))
-                    .font(.body)
-                    .foregroundColor(.orange)
-                    .fontWeight(.medium)
-            }
-            
-            Spacer()
-            
-            // Compress button
-            if let onCompress = onCompress {
-                Button(action: onCompress) {
-                    Image(systemName: "arrow.down.right.and.arrow.up.left")
-                        .font(.body)
-                        .foregroundColor(.indigo)
-                        .padding(8)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .background(Color.indigo.opacity(0.1))
-                        .cornerRadius(8)
-                }
-            }
-            
-            // Ignore button
-            if let onIgnore = onIgnore {
-                Button(action: onIgnore) {
-                    Image(systemName: "eye.slash")
+                VStack(alignment: .leading, spacing: 4) {
+                    // Duration
+                    let minutes = Int(sizedAsset.asset.duration / 60)
+                    let seconds = Int(sizedAsset.asset.duration.truncatingRemainder(dividingBy: 60))
+                    Text("\(minutes)m \(seconds)s video")
+                        .font(.headline)
+                    
+                    // Human-readable size
+                    Text(formattedSize(sizedAsset.sizeInBytes))
                         .font(.body)
                         .foregroundColor(.orange)
-                        .padding(8)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .background(Color.orange.opacity(0.1))
-                        .cornerRadius(8)
+                        .fontWeight(.medium)
                 }
+                
+                Spacer()
             }
             
-            // Delete button — icon + label, 60pt target
-            Button(role: .destructive, action: onDelete) {
-                HStack(spacing: 4) {
-                    Image(systemName: "trash")
-                    Text("Delete")
+            // Action buttons on a separate row
+            HStack(spacing: 10) {
+                // Compress button
+                if let onCompress = onCompress {
+                    Button(action: onCompress) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "rectangle.compress.vertical")
+                            Text("Compress")
+                        }
+                        .font(.subheadline)
+                        .fontWeight(.medium)
+                        .foregroundColor(.indigo)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .frame(minHeight: 36)
+                        .background(Color.indigo.opacity(0.1))
+                        .cornerRadius(8)
+                    }
+                    .buttonStyle(.borderless)
                 }
-                .font(.body)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .frame(minWidth: 60, minHeight: 44)
-                .background(Color.red.opacity(0.1))
-                .cornerRadius(8)
+                
+                // Ignore button
+                if let onIgnore = onIgnore {
+                    Button(action: onIgnore) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "eye.slash")
+                            Text("Ignore")
+                        }
+                        .font(.subheadline)
+                        .fontWeight(.medium)
+                        .foregroundColor(.orange)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .frame(minHeight: 36)
+                        .background(Color.orange.opacity(0.1))
+                        .cornerRadius(8)
+                    }
+                    .buttonStyle(.borderless)
+                }
+                
+                Spacer()
+                
+                // Delete button
+                Button(role: .destructive, action: onDelete) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "trash")
+                        Text("Delete")
+                    }
+                    .font(.subheadline)
+                    .fontWeight(.medium)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .frame(minHeight: 36)
+                    .background(Color.red.opacity(0.1))
+                    .cornerRadius(8)
+                }
+                .buttonStyle(.borderless)
             }
+            .disabled(isDisabled)
+            .opacity(isDisabled ? 0.5 : 1.0)
         }
         .padding(.vertical, 4)
     }

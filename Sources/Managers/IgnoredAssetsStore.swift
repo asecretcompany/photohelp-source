@@ -16,6 +16,10 @@ final class IgnoredAssetsStore {
         case blurryPhotos    = "ignored_blurry"
         case eyesClosed      = "ignored_eyes_closed"
         case messagingJunk   = "ignored_messaging_junk"
+        case photoRaw        = "ignored_photo_raw"
+        case photoLive       = "ignored_photo_live"
+        case photoBurst      = "ignored_photo_burst"
+        case photoJPEG       = "ignored_photo_jpeg"
     }
     
     static let shared = IgnoredAssetsStore()

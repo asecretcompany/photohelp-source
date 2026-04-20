@@ -29,7 +29,8 @@ struct PhotoHelpApp: App {
             .task {
                 // Restore Google Sign-In session from keychain on launch
                 GIDSignIn.sharedInstance.restorePreviousSignIn { user, error in
-                    if let error = error {
+                    if let error = error as NSError?,
+                       error.code != -4 { // -4 = no saved session, expected on first launch
                         print("Google restore sign-in: \(error.localizedDescription)")
                     }
                 }
