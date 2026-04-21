@@ -28,6 +28,7 @@ class ScreenshotEngine: ObservableObject {
     // MARK: - Published State
 
     @Published var isScanning = false
+    @Published var quickPassDone = false
     @Published var scanProgress: (current: Int, total: Int)?
     @Published var receipts: [CategorizedScreenshot] = []
     @Published var junk: [CategorizedScreenshot] = []
@@ -35,13 +36,16 @@ class ScreenshotEngine: ObservableObject {
     @Published var totalScreenshotBytes: Int64 = 0
     @Published var ignoredCount = 0
 
+    var scanTask: Task<Void, Never>?
+
     private let ignoredStore = IgnoredAssetsStore.shared
 
     // MARK: - Scanning
 
-    /// Scans ALL screenshots in the library, categorizes them via on-device OCR.
+    /// Scans ALL screenshots progressively: first 200 quickly, then the rest with a progress bar.
     func scanScreenshots() async {
         isScanning = true
+        quickPassDone = false
         scanProgress = nil
         receipts = []
         junk = []
@@ -60,6 +64,7 @@ class ScreenshotEngine: ObservableObject {
 
         guard totalCount > 0 else {
             isScanning = false
+            quickPassDone = true
             return
         }
 
@@ -73,6 +78,8 @@ class ScreenshotEngine: ObservableObject {
                 assets.append(asset)
             }
         }
+
+        let quickPassLimit = min(200, assets.count)
 
         // Use bounded concurrency to prevent UI thread starvation (max 4 concurrent computations)
         let maxConcurrent = 4
@@ -90,12 +97,19 @@ class ScreenshotEngine: ObservableObject {
 
             // As each finishes, append result to UI and schedule the next task
             for await result in group {
+                if Task.isCancelled { break }
+
                 if let result = result {
                     self.appendResult(result)
                 }
                 
                 processedCount += 1
-                self.scanProgress = (current: processedCount, total: totalCount)
+                self.scanProgress = (current: processedCount, total: assets.count)
+
+                // After first 200, flip quickPassDone so UI shows results + progress bar
+                if processedCount == quickPassLimit && !self.quickPassDone {
+                    self.quickPassDone = true
+                }
                 
                 // Keep the UI tick fluid
                 await Task.yield()
@@ -111,11 +125,19 @@ class ScreenshotEngine: ObservableObject {
         }
 
         ignoredCount = ignoredStore.ignoredCount(for: .screenshots)
+        quickPassDone = true
         isScanning = false
 
         // Haptic on scan completion
         let generator = UIImpactFeedbackGenerator(style: .medium)
         generator.impactOccurred()
+    }
+
+    /// Cancels the ongoing scan.
+    func cancelScan() {
+        scanTask?.cancel()
+        scanTask = nil
+        isScanning = false
     }
 
     private func appendResult(_ item: CategorizedScreenshot) {

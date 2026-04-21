@@ -11,7 +11,7 @@ struct ScreenshotPurgeView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if engine.isScanning {
+            if engine.isScanning && !engine.quickPassDone {
                 Spacer()
                 scanningView
                 Spacer()
@@ -58,6 +58,30 @@ struct ScreenshotPurgeView: View {
         }
     }
 
+    // MARK: - Background Scan Progress Bar
+
+    private func scanProgressBar(progress: (current: Int, total: Int)) -> some View {
+        HStack(spacing: 8) {
+            ProgressView(value: Double(progress.current), total: Double(max(progress.total, 1)))
+                .progressViewStyle(LinearProgressViewStyle(tint: .indigo))
+
+            Text("\(progress.current)/\(progress.total)")
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .monospacedDigit()
+
+            Button("Skip") {
+                engine.cancelScan()
+            }
+            .font(.caption)
+            .fontWeight(.medium)
+            .foregroundColor(.indigo)
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 6)
+        .background(Color.indigo.opacity(0.05))
+    }
+
     // MARK: - Not Yet Scanned / No Screenshots
 
     private var emptyOrNotScannedView: some View {
@@ -81,7 +105,7 @@ struct ScreenshotPurgeView: View {
             privacyLabel
 
             Button(action: {
-                Task { await engine.scanScreenshots() }
+                engine.scanTask = Task { await engine.scanScreenshots() }
             }) {
                 HStack {
                     Image(systemName: "magnifyingglass")
@@ -122,6 +146,11 @@ struct ScreenshotPurgeView: View {
 
     private var resultsView: some View {
         VStack(spacing: 0) {
+            // Background scan progress bar
+            if engine.isScanning, let progress = engine.scanProgress {
+                scanProgressBar(progress: progress)
+            }
+
             // Summary banner
             summaryBanner
                 .padding(.horizontal)
@@ -319,7 +348,7 @@ struct ScreenshotPurgeView: View {
             Spacer()
             Button("Clear All") {
                 engine.clearIgnored()
-                Task { await engine.scanScreenshots() }
+                engine.scanTask = Task { await engine.scanScreenshots() }
             }
             .font(.subheadline)
             .foregroundColor(.orange)

@@ -6,14 +6,12 @@ struct PhotoQualityView: View {
     @State private var blurryPhotos: [QualityEngine.QualityIssue] = []
     @State private var eyesClosedPhotos: [QualityEngine.QualityIssue] = []
     @State private var isScanning = false
+    @State private var quickPassDone = false
     @State private var scanType: ScanType?
     @State private var scanProgress: (current: Int, total: Int)?
-    @State private var blurryScanCount = 200
-    @State private var eyesClosedScanCount = 200
-    @State private var showScanAllAlert = false
-    @State private var scanAllTarget: ScanType?
     @State private var ignoredBlurryCount = 0
     @State private var ignoredEyesClosedCount = 0
+    @State private var scanTask: Task<Void, Never>?
 
     private let engine = QualityEngine()
 
@@ -24,7 +22,7 @@ struct PhotoQualityView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if isScanning {
+            if isScanning && !quickPassDone {
                 Spacer()
                 scanningView
                 Spacer()
@@ -35,16 +33,6 @@ struct PhotoQualityView: View {
             }
         }
         .navigationTitle("Photo Quality")
-        .alert("Scan All Photos?", isPresented: $showScanAllAlert) {
-            Button("Scan All", role: .destructive) {
-                if let target = scanAllTarget {
-                    runScan(type: target, limit: nil)
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Scanning your entire library is processor-intensive and will drain your battery. We recommend plugging in your device before continuing.")
-        }
         .task {
             ignoredBlurryCount = await engine.ignoredBlurryCount
             ignoredEyesClosedCount = await engine.ignoredEyesClosedCount
@@ -101,7 +89,7 @@ struct PhotoQualityView: View {
             privacyLabel
 
             VStack(spacing: 12) {
-                Button(action: { runScan(type: .blurry, limit: 200) }) {
+                Button(action: { runProgressiveScan(type: .blurry) }) {
                     HStack {
                         Image(systemName: "camera.metering.unknown")
                         Text("Scan for Blurry Photos")
@@ -115,7 +103,7 @@ struct PhotoQualityView: View {
                     .cornerRadius(12)
                 }
 
-                Button(action: { runScan(type: .eyesClosed, limit: 200) }) {
+                Button(action: { runProgressiveScan(type: .eyesClosed) }) {
                     HStack {
                         Image(systemName: "eye.slash")
                         Text("Scan for Eyes Closed")
@@ -131,7 +119,7 @@ struct PhotoQualityView: View {
             }
             .padding(.horizontal, 40)
 
-            Text("Scans your most recent 200 photos first.")
+            Text("Scans 200 photos first, then the full library.")
                 .font(.caption)
                 .foregroundColor(.secondary)
 
@@ -143,6 +131,11 @@ struct PhotoQualityView: View {
 
     private var resultsView: some View {
         VStack(spacing: 0) {
+            // Background scan progress bar
+            if isScanning, let progress = scanProgress {
+                qualityScanProgressBar(progress: progress)
+            }
+
             // Privacy label at top of results
             privacyLabel
                 .padding(.top, 8)
@@ -183,24 +176,24 @@ struct PhotoQualityView: View {
                 }
 
                 // Empty state for individual sections
-                if blurryPhotos.isEmpty && scanType != nil {
+                if blurryPhotos.isEmpty && scanType != nil && !isScanning {
                     Section {
                         HStack {
                             Image(systemName: "checkmark.circle.fill")
                                 .foregroundColor(.green)
-                            Text("No blurry photos found in the last \(blurryScanCount) photos")
+                            Text("No blurry photos found")
                                 .font(.body)
                                 .foregroundColor(.secondary)
                         }
                     }
                 }
 
-                if eyesClosedPhotos.isEmpty && scanType != nil {
+                if eyesClosedPhotos.isEmpty && scanType != nil && !isScanning {
                     Section {
                         HStack {
                             Image(systemName: "checkmark.circle.fill")
                                 .foregroundColor(.green)
-                            Text("No eyes-closed photos found in the last \(eyesClosedScanCount) photos")
+                            Text("No eyes-closed photos found")
                                 .font(.body)
                                 .foregroundColor(.secondary)
                         }
@@ -211,9 +204,37 @@ struct PhotoQualityView: View {
             // Ignored counts
             ignoredIndicators
 
-            // Bottom action buttons
-            bottomButtons
+            // Rescan buttons (only when not currently scanning)
+            if !isScanning {
+                rescanButtons
+            }
         }
+    }
+
+    // MARK: - Background Scan Progress Bar
+
+    private func qualityScanProgressBar(progress: (current: Int, total: Int)) -> some View {
+        HStack(spacing: 8) {
+            ProgressView(value: Double(progress.current), total: Double(max(progress.total, 1)))
+                .progressViewStyle(LinearProgressViewStyle(tint: scanType == .blurry ? .red : .orange))
+
+            Text("\(progress.current)/\(progress.total)")
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .monospacedDigit()
+
+            Button("Skip") {
+                scanTask?.cancel()
+                scanTask = nil
+                isScanning = false
+            }
+            .font(.caption)
+            .fontWeight(.medium)
+            .foregroundColor(scanType == .blurry ? .red : .orange)
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 6)
+        .background((scanType == .blurry ? Color.red : Color.orange).opacity(0.05))
     }
 
     // MARK: - Section Headers
@@ -307,69 +328,40 @@ struct PhotoQualityView: View {
         }
     }
 
-    // MARK: - Bottom Buttons
+    // MARK: - Rescan Buttons
 
-    private var bottomButtons: some View {
+    private var rescanButtons: some View {
         VStack(spacing: 8) {
             Divider()
 
             HStack(spacing: 12) {
-                Button(action: { runScan(type: .blurry, limit: blurryScanCount) }) {
+                Button(action: { runProgressiveScan(type: .blurry) }) {
                     HStack(spacing: 4) {
                         Image(systemName: "camera.metering.unknown")
-                        Text("Scan Blurry")
+                        Text("Rescan Blurry")
                     }
                     .font(.body)
                     .fontWeight(.semibold)
                     .foregroundColor(.white)
                     .padding()
                     .frame(maxWidth: .infinity, minHeight: 60)
-                    .background(isScanning ? Color.gray : Color.red)
+                    .background(Color.red)
                     .cornerRadius(12)
                 }
-                .disabled(isScanning)
 
-                Button(action: { runScan(type: .eyesClosed, limit: eyesClosedScanCount) }) {
+                Button(action: { runProgressiveScan(type: .eyesClosed) }) {
                     HStack(spacing: 4) {
                         Image(systemName: "eye.slash")
-                        Text("Scan Eyes")
+                        Text("Rescan Eyes")
                     }
                     .font(.body)
                     .fontWeight(.semibold)
                     .foregroundColor(.white)
                     .padding()
                     .frame(maxWidth: .infinity, minHeight: 60)
-                    .background(isScanning ? Color.gray : Color.orange)
+                    .background(Color.orange)
                     .cornerRadius(12)
                 }
-                .disabled(isScanning)
-            }
-            .padding(.horizontal)
-
-            // Scan More / Scan All row
-            HStack {
-                Button("Scan More (+200)") {
-                    if let type = scanType {
-                        switch type {
-                        case .blurry: blurryScanCount += 200
-                        case .eyesClosed: eyesClosedScanCount += 200
-                        }
-                        runScan(type: type, limit: type == .blurry ? blurryScanCount : eyesClosedScanCount)
-                    }
-                }
-                .font(.subheadline)
-                .foregroundColor(.indigo)
-                .disabled(isScanning || scanType == nil)
-
-                Spacer()
-
-                Button("Scan All Photos") {
-                    scanAllTarget = scanType ?? .blurry
-                    showScanAllAlert = true
-                }
-                .font(.subheadline)
-                .foregroundColor(.red)
-                .disabled(isScanning)
             }
             .padding(.horizontal)
             .padding(.bottom, 8)
@@ -420,17 +412,23 @@ struct PhotoQualityView: View {
         }
     }
 
-    private func runScan(type: ScanType, limit: Int?) {
+    /// Progressive scan: quick 200 pass → show results → full scan in background.
+    private func runProgressiveScan(type: ScanType) {
+        // Cancel any existing scan
+        scanTask?.cancel()
+
         isScanning = true
+        quickPassDone = false
         scanType = type
         scanProgress = nil
 
-        Task {
+        scanTask = Task {
             switch type {
             case .blurry:
                 blurryPhotos = []
+                // Phase 1: Quick pass — first 200
                 await engine.scanForBlurry(
-                    limit: limit,
+                    limit: 200,
                     onItemFound: { issue in
                         Task { @MainActor in
                             blurryPhotos.append(issue)
@@ -443,12 +441,36 @@ struct PhotoQualityView: View {
                         }
                     }
                 )
+
+                // Show results and start full scan
+                await MainActor.run { quickPassDone = true }
+                guard !Task.isCancelled else { return }
+
+                // Phase 2: Full scan
+                await engine.scanForBlurry(
+                    limit: nil,
+                    onItemFound: { issue in
+                        Task { @MainActor in
+                            // Deduplicate — some may already be found
+                            if !self.blurryPhotos.contains(where: { $0.id == issue.id }) {
+                                self.blurryPhotos.append(issue)
+                                self.blurryPhotos.sort { $0.score < $1.score }
+                            }
+                        }
+                    },
+                    progressHandler: { current, total in
+                        Task { @MainActor in
+                            scanProgress = (current: current, total: total)
+                        }
+                    }
+                )
                 ignoredBlurryCount = await engine.ignoredBlurryCount
 
             case .eyesClosed:
                 eyesClosedPhotos = []
+                // Phase 1: Quick pass — first 200
                 await engine.scanForEyesClosed(
-                    limit: limit,
+                    limit: 200,
                     onItemFound: { issue in
                         Task { @MainActor in
                             eyesClosedPhotos.append(issue)
@@ -461,14 +483,37 @@ struct PhotoQualityView: View {
                         }
                     }
                 )
+
+                // Show results and start full scan
+                await MainActor.run { quickPassDone = true }
+                guard !Task.isCancelled else { return }
+
+                // Phase 2: Full scan
+                await engine.scanForEyesClosed(
+                    limit: nil,
+                    onItemFound: { issue in
+                        Task { @MainActor in
+                            if !self.eyesClosedPhotos.contains(where: { $0.id == issue.id }) {
+                                self.eyesClosedPhotos.append(issue)
+                                self.eyesClosedPhotos.sort { $0.score < $1.score }
+                            }
+                        }
+                    },
+                    progressHandler: { current, total in
+                        Task { @MainActor in
+                            scanProgress = (current: current, total: total)
+                        }
+                    }
+                )
                 ignoredEyesClosedCount = await engine.ignoredEyesClosedCount
             }
 
-            isScanning = false
-
-            // Haptic on scan completion
-            let generator = UIImpactFeedbackGenerator(style: .medium)
-            generator.impactOccurred()
+            await MainActor.run {
+                isScanning = false
+                // Haptic on scan completion
+                let generator = UIImpactFeedbackGenerator(style: .medium)
+                generator.impactOccurred()
+            }
         }
     }
 

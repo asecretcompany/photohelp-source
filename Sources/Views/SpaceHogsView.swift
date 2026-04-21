@@ -13,8 +13,11 @@ struct SpaceHogsView: View {
     // Video state
     @State private var spaceHogs: [SpaceSaverEngine.SizedAsset] = []
     @State private var isScanning = false
+    @State private var quickPassDone = false
     @State private var hasScanned = false
+    @State private var scanProgress: (current: Int, total: Int)?
     @State private var ignoredCount = 0
+    @State private var scanTask: Task<Void, Never>?
     
     // Deletion state — prevents interaction while system delete dialog is pending
     @State private var isDeleting = false
@@ -68,13 +71,22 @@ struct SpaceHogsView: View {
     @ViewBuilder
     private var videoContent: some View {
         VStack {
-            if isScanning {
+            if isScanning && !quickPassDone {
                 Spacer()
                 ProgressView("Finding your biggest videos...")
                     .progressViewStyle(CircularProgressViewStyle())
                     .scaleEffect(1.3)
+                if let progress = scanProgress {
+                    Text("\(progress.current) of \(progress.total) videos scanned")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .padding(.top, 8)
+                    ProgressView(value: Double(progress.current), total: Double(max(progress.total, 1)))
+                        .progressViewStyle(LinearProgressViewStyle())
+                        .padding(.horizontal, 40)
+                }
                 Spacer()
-            } else if !hasScanned {
+            } else if !hasScanned && !quickPassDone {
                 Spacer()
                 VStack(spacing: 20) {
                     Image(systemName: "chart.bar.doc.horizontal")
@@ -148,6 +160,11 @@ struct SpaceHogsView: View {
                 }
                 Spacer()
             } else {
+                // Background scan progress bar
+                if isScanning, let progress = scanProgress {
+                    videoScanProgressBar(progress: progress)
+                }
+                
                 // Ignored count indicator
                 if ignoredCount > 0 {
                     HStack {
@@ -236,19 +253,59 @@ struct SpaceHogsView: View {
     }
     
     private func runScan() {
+        scanTask?.cancel()
         isScanning = true
-        Task {
-            let results = await engine.findTopSpaceHogs(limit: 10)
+        quickPassDone = false
+        scanProgress = nil
+        
+        scanTask = Task {
+            let results = await engine.findSpaceHogsProgressively { sorted, scanned, total in
+                Task { @MainActor in
+                    spaceHogs = sorted
+                    scanProgress = (current: scanned, total: total)
+                    if scanned >= min(200, total) && !quickPassDone {
+                        quickPassDone = true
+                        hasScanned = true
+                    }
+                }
+            }
+            
             await MainActor.run {
                 spaceHogs = results
                 isScanning = false
                 hasScanned = true
+                quickPassDone = true
+                ignoredCount = 0 // will be updated by .task
                 
                 // Haptic on scan completion
                 let generator = UIImpactFeedbackGenerator(style: .medium)
                 generator.impactOccurred()
             }
         }
+    }
+    
+    private func videoScanProgressBar(progress: (current: Int, total: Int)) -> some View {
+        HStack(spacing: 8) {
+            ProgressView(value: Double(progress.current), total: Double(max(progress.total, 1)))
+                .progressViewStyle(LinearProgressViewStyle(tint: .orange))
+
+            Text("\(progress.current)/\(progress.total)")
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .monospacedDigit()
+
+            Button("Skip") {
+                scanTask?.cancel()
+                scanTask = nil
+                isScanning = false
+            }
+            .font(.caption)
+            .fontWeight(.medium)
+            .foregroundColor(.orange)
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 6)
+        .background(Color.orange.opacity(0.05))
     }
     
     private func deleteAsset(_ sizedAsset: SpaceSaverEngine.SizedAsset) {

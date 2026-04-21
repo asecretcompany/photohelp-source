@@ -11,20 +11,35 @@ actor SpaceSaverEngine {
     
     private let ignoredStore = IgnoredAssetsStore.shared
     
-    /// Finds the largest videos by actual byte size (via KVC metadata — no iCloud downloads).
-    func findTopSpaceHogs(limit: Int = 10) async -> [SizedAsset] {
+    /// Finds all space hog videos progressively. Calls onUpdate at key checkpoints
+    /// (after 200, then every 500, then at completion).
+    func findSpaceHogsProgressively(
+        onUpdate: @escaping @Sendable ([SizedAsset], Int, Int) -> Void
+    ) async -> [SizedAsset] {
         let fetchOptions = PHFetchOptions()
         fetchOptions.predicate = NSPredicate(format: "mediaType == %d", PHAssetMediaType.video.rawValue)
+        fetchOptions.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
         
         let videos = PHAsset.fetchAssets(with: fetchOptions)
+        let totalCount = videos.count
         
-        // Gather all video assets and their sizes.
-        // PHAssetResource KVC "fileSize" is fast (local metadata, no iCloud download)
-        // so serial access on the actor is safe and avoids thread-safety issues
-        // that cause nil returns on subsequent concurrent calls.
+        guard totalCount > 0 else {
+            onUpdate([], 0, 0)
+            return []
+        }
+        
         var sized: [SizedAsset] = []
-        for i in 0..<videos.count {
+        
+        for i in 0..<totalCount {
+            guard !Task.isCancelled else { break }
+            
             let asset = videos.object(at: i)
+            
+            // Skip ignored
+            if ignoredStore.isGroupIgnored([asset.localIdentifier], context: .spaceHogs) {
+                continue
+            }
+            
             let resources = PHAssetResource.assetResources(for: asset)
             let totalBytes = resources.reduce(into: Int64(0)) { total, resource in
                 if let size = resource.value(forKey: "fileSize") as? Int64 {
@@ -35,20 +50,22 @@ actor SpaceSaverEngine {
                 sized.append(SizedAsset(id: asset.localIdentifier, asset: asset, sizeInBytes: totalBytes))
             }
             
+            // Send update at key checkpoints
+            let scanned = i + 1
+            if scanned == min(200, totalCount) || scanned % 500 == 0 || scanned == totalCount {
+                // Sort by size descending before sending
+                let sorted = sized.sorted { $0.sizeInBytes > $1.sizeInBytes }
+                onUpdate(sorted, scanned, totalCount)
+            }
+            
             // Yield periodically to keep UI responsive
             if i % 20 == 0 {
                 await Task.yield()
             }
         }
         
-        sized.sort { $0.sizeInBytes > $1.sizeInBytes }
-        
-        // Filter out ignored items BEFORE taking the limit so ignored videos
-        // don't eat into the visible result count
-        let filtered = sized.filter { item in
-            !ignoredStore.isGroupIgnored([item.asset.localIdentifier], context: .spaceHogs)
-        }
-        return Array(filtered.prefix(limit))
+        let final = sized.sorted { $0.sizeInBytes > $1.sizeInBytes }
+        return final
     }
     
     func ignoreSpaceHog(_ asset: PHAsset) {
