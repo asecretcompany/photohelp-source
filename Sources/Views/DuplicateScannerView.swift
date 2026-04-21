@@ -162,6 +162,7 @@ struct DuplicateGroupRow: View {
                                 .frame(width: 100, height: 100)
                                 .clipped()
                                 .cornerRadius(8)
+                                .assetPreview(for: asset)
                             
                             // No Mystery Meat: icon + explicit "Delete" label
                             // with 60x60pt minimum hit target

@@ -270,6 +270,7 @@ struct ScreenshotPurgeView: View {
                     .frame(minHeight: 100)
                     .clipped()
                     .cornerRadius(8)
+                    .assetPreview(for: item.asset)
 
                 // Selection checkmark
                 if isSelected {

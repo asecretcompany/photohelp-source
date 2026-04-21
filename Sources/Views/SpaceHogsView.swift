@@ -632,6 +632,7 @@ struct SpaceHogRow: View {
                     .frame(width: 60, height: 60)
                     .clipped()
                     .cornerRadius(8)
+                    .assetPreview(for: sizedAsset.asset)
                 
                 VStack(alignment: .leading, spacing: 4) {
                     // Duration

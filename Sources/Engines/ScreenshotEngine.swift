@@ -37,6 +37,7 @@ class ScreenshotEngine: ObservableObject {
     @Published var ignoredCount = 0
 
     var scanTask: Task<Void, Never>?
+    private var isCancelled = false
 
     private let ignoredStore = IgnoredAssetsStore.shared
 
@@ -46,6 +47,7 @@ class ScreenshotEngine: ObservableObject {
     func scanScreenshots() async {
         isScanning = true
         quickPassDone = false
+        isCancelled = false
         scanProgress = nil
         receipts = []
         junk = []
@@ -97,7 +99,7 @@ class ScreenshotEngine: ObservableObject {
 
             // As each finishes, append result to UI and schedule the next task
             for await result in group {
-                if Task.isCancelled { break }
+                if isCancelled { break }
 
                 if let result = result {
                     self.appendResult(result)
@@ -135,6 +137,7 @@ class ScreenshotEngine: ObservableObject {
 
     /// Cancels the ongoing scan.
     func cancelScan() {
+        isCancelled = true
         scanTask?.cancel()
         scanTask = nil
         isScanning = false

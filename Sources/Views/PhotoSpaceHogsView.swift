@@ -661,6 +661,7 @@ struct PhotoOptimizeRow: View {
                 .frame(width: 50, height: 50)
                 .clipped()
                 .cornerRadius(6)
+                .assetPreview(for: asset.asset)
             
             VStack(alignment: .leading, spacing: 2) {
                 Text(sizeLabel ?? formattedSize(asset.sizeInBytes))
@@ -721,6 +722,7 @@ struct BurstGroupRow: View {
                 .frame(width: 50, height: 50)
                 .clipped()
                 .cornerRadius(6)
+                .assetPreview(for: group.representativeAsset)
             
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(group.assets.count) photos")
@@ -881,6 +883,7 @@ struct BurstThumbnail: View {
                     .aspectRatio(1, contentMode: .fill)
                     .clipped()
                     .cornerRadius(8)
+                    .assetPreview(for: asset.asset)
                     .overlay(
                         RoundedRectangle(cornerRadius: 8)
                             .stroke(isSelected ? Color.green : Color.clear, lineWidth: 3)

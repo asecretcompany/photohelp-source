@@ -255,6 +255,7 @@ struct PhotoQualityView: View {
                 .frame(width: 70, height: 70)
                 .clipped()
                 .cornerRadius(8)
+                .assetPreview(for: issue.asset)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(issueLabel(issue))
