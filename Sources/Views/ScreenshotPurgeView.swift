@@ -3,20 +3,33 @@ import Photos
 import UIKit
 
 struct ScreenshotPurgeView: View {
-    @StateObject private var engine = ScreenshotEngine()
+    // State managed by view (engine is now an actor, not ObservableObject)
+    @State private var receipts: [ScreenshotEngine.CategorizedScreenshot] = []
+    @State private var junk: [ScreenshotEngine.CategorizedScreenshot] = []
+    @State private var uncategorized: [ScreenshotEngine.CategorizedScreenshot] = []
+    @State private var totalScreenshotBytes: Int64 = 0
+    @State private var ignoredCount = 0
+
+    @State private var isScanning = false
+    @State private var quickPassDone = false
+    @State private var scanProgress: (current: Int, total: Int)?
+    @State private var scanTask: Task<Void, Never>?
+
     @State private var selectedTab: ScreenshotEngine.Category = .junk
     @State private var selectedAssets: Set<String> = []
     @State private var showDeleteSuccess = false
     @State private var lastDeletedCount = 0
 
+    private let engine = ScreenshotEngine()
+
     var body: some View {
         VStack(spacing: 0) {
-            if engine.isScanning && !engine.quickPassDone {
+            if isScanning && !quickPassDone {
                 Spacer()
                 scanningView
                 Spacer()
-            } else if engine.receipts.isEmpty && engine.junk.isEmpty && engine.uncategorized.isEmpty {
-                if engine.totalScreenshotBytes == 0 && !engine.isScanning {
+            } else if receipts.isEmpty && junk.isEmpty && uncategorized.isEmpty {
+                if totalScreenshotBytes == 0 && !isScanning {
                     emptyOrNotScannedView
                 } else {
                     allCleanView
@@ -42,7 +55,7 @@ struct ScreenshotPurgeView: View {
                 .progressViewStyle(CircularProgressViewStyle())
                 .scaleEffect(1.3)
 
-            if let progress = engine.scanProgress {
+            if let progress = scanProgress {
                 Text("Scanning screenshot \(progress.current) of \(progress.total)...")
                     .font(.body)
                     .foregroundColor(.secondary)
@@ -71,7 +84,9 @@ struct ScreenshotPurgeView: View {
                 .monospacedDigit()
 
             Button("Skip") {
-                engine.cancelScan()
+                scanTask?.cancel()
+                scanTask = nil
+                isScanning = false
             }
             .font(.caption)
             .fontWeight(.medium)
@@ -104,9 +119,7 @@ struct ScreenshotPurgeView: View {
 
             privacyLabel
 
-            Button(action: {
-                engine.scanTask = Task { await engine.scanScreenshots() }
-            }) {
+            Button(action: { runProgressiveScan() }) {
                 HStack {
                     Image(systemName: "magnifyingglass")
                     Text("Scan Screenshots")
@@ -147,7 +160,7 @@ struct ScreenshotPurgeView: View {
     private var resultsView: some View {
         VStack(spacing: 0) {
             // Background scan progress bar
-            if engine.isScanning, let progress = engine.scanProgress {
+            if isScanning, let progress = scanProgress {
                 scanProgressBar(progress: progress)
             }
 
@@ -161,7 +174,7 @@ struct ScreenshotPurgeView: View {
                 .padding(.top, 4)
 
             // Ignored count indicator
-            if engine.ignoredCount > 0 {
+            if ignoredCount > 0 {
                 ignoredIndicator
                     .padding(.horizontal)
                     .padding(.top, 8)
@@ -169,11 +182,11 @@ struct ScreenshotPurgeView: View {
 
             // Segmented picker
             Picker("Category", selection: $selectedTab) {
-                Text("Receipts (\(engine.receipts.count))")
+                Text("Receipts (\(receipts.count))")
                     .tag(ScreenshotEngine.Category.receipts)
-                Text("Junk (\(engine.junk.count))")
+                Text("Junk (\(junk.count))")
                     .tag(ScreenshotEngine.Category.junk)
-                Text("Other (\(engine.uncategorized.count))")
+                Text("Other (\(uncategorized.count))")
                     .tag(ScreenshotEngine.Category.uncategorized)
             }
             .pickerStyle(SegmentedPickerStyle())
@@ -215,7 +228,7 @@ struct ScreenshotPurgeView: View {
             .padding(.top, 8)
 
             // Hint text for the Junk tab
-            if selectedTab == .junk && !engine.junk.isEmpty {
+            if selectedTab == .junk && !junk.isEmpty {
                 HStack {
                     Image(systemName: "lightbulb.fill")
                         .foregroundColor(.orange)
@@ -270,7 +283,6 @@ struct ScreenshotPurgeView: View {
                     .frame(minHeight: 100)
                     .clipped()
                     .cornerRadius(8)
-                    .assetPreview(for: item.asset)
 
                 // Selection checkmark
                 if isSelected {
@@ -294,7 +306,11 @@ struct ScreenshotPurgeView: View {
             }
 
             Button {
-                withAnimation { engine.ignoreScreenshot(item.asset) }
+                Task {
+                    await engine.ignoreScreenshot(item.asset)
+                    withAnimation { removeFromBuckets(item.asset) }
+                    ignoredCount = await engine.ignoredCount
+                }
             } label: {
                 Label("Ignore", systemImage: "eye.slash")
             }
@@ -304,16 +320,16 @@ struct ScreenshotPurgeView: View {
     // MARK: - Summary Banner
 
     private var summaryBanner: some View {
-        let totalCount = engine.receipts.count + engine.junk.count + engine.uncategorized.count
+        let totalCount = receipts.count + junk.count + uncategorized.count
         let formatter = ByteCountFormatter()
         formatter.allowedUnits = [.useGB, .useMB]
         formatter.countStyle = .file
-        let sizeString = formatter.string(fromByteCount: engine.totalScreenshotBytes)
+        let sizeString = formatter.string(fromByteCount: totalScreenshotBytes)
 
         return VStack(spacing: 4) {
             Text("\(totalCount) screenshots using \(sizeString)")
                 .font(.headline)
-            Text("\(engine.junk.count) look like junk, \(engine.receipts.count) look like receipts")
+            Text("\(junk.count) look like junk, \(receipts.count) look like receipts")
                 .font(.subheadline)
                 .foregroundColor(.secondary)
         }
@@ -343,13 +359,16 @@ struct ScreenshotPurgeView: View {
         HStack {
             Image(systemName: "eye.slash")
                 .foregroundColor(.orange)
-            Text("\(engine.ignoredCount) screenshot\(engine.ignoredCount == 1 ? "" : "s") ignored")
+            Text("\(ignoredCount) screenshot\(ignoredCount == 1 ? "" : "s") ignored")
                 .font(.subheadline)
                 .foregroundColor(.secondary)
             Spacer()
             Button("Clear All") {
-                engine.clearIgnored()
-                engine.scanTask = Task { await engine.scanScreenshots() }
+                Task {
+                    await engine.clearIgnored()
+                    ignoredCount = 0
+                    runProgressiveScan()
+                }
             }
             .font(.subheadline)
             .foregroundColor(.orange)
@@ -364,11 +383,17 @@ struct ScreenshotPurgeView: View {
             HStack(spacing: 12) {
                 // Ignore button
                 Button(action: {
-                    withAnimation {
+                    Task {
                         for item in items {
-                            engine.ignoreScreenshot(item.asset)
+                            await engine.ignoreScreenshot(item.asset)
                             selectedAssets.remove(item.id)
                         }
+                        withAnimation {
+                            for item in items {
+                                removeFromBuckets(item.asset)
+                            }
+                        }
+                        ignoredCount = await engine.ignoredCount
                     }
                 }) {
                     HStack(spacing: 4) {
@@ -428,9 +453,94 @@ struct ScreenshotPurgeView: View {
 
     private var itemsForCurrentTab: [ScreenshotEngine.CategorizedScreenshot] {
         switch selectedTab {
-        case .receipts: return engine.receipts
-        case .junk: return engine.junk
-        case .uncategorized: return engine.uncategorized
+        case .receipts: return receipts
+        case .junk: return junk
+        case .uncategorized: return uncategorized
+        }
+    }
+
+    private func removeFromBuckets(_ asset: PHAsset) {
+        receipts.removeAll { $0.asset.localIdentifier == asset.localIdentifier }
+        junk.removeAll { $0.asset.localIdentifier == asset.localIdentifier }
+        uncategorized.removeAll { $0.asset.localIdentifier == asset.localIdentifier }
+    }
+
+    private func appendResult(_ item: ScreenshotEngine.CategorizedScreenshot) {
+        totalScreenshotBytes += item.sizeInBytes
+        switch item.category {
+        case .receipts:
+            receipts.append(item)
+            receipts.sort { $0.sizeInBytes > $1.sizeInBytes }
+        case .junk:
+            junk.append(item)
+            junk.sort { $0.sizeInBytes > $1.sizeInBytes }
+        case .uncategorized:
+            uncategorized.append(item)
+            uncategorized.sort { $0.sizeInBytes > $1.sizeInBytes }
+        }
+    }
+
+    /// Progressive scan: quick 200 pass → show results → full scan in background.
+    private func runProgressiveScan() {
+        scanTask?.cancel()
+
+        isScanning = true
+        quickPassDone = false
+        scanProgress = nil
+        receipts = []
+        junk = []
+        uncategorized = []
+        totalScreenshotBytes = 0
+
+        scanTask = Task {
+            // Phase 1: Quick pass — first 200
+            await engine.scanScreenshots(
+                limit: 200,
+                onItemFound: { item in
+                    Task { @MainActor in
+                        appendResult(item)
+                    }
+                },
+                progressHandler: { current, total in
+                    Task { @MainActor in
+                        scanProgress = (current: current, total: total)
+                    }
+                }
+            )
+
+            // Show results and start full scan
+            await MainActor.run { quickPassDone = true }
+            guard !Task.isCancelled else { return }
+
+            // Phase 2: Full scan
+            await engine.scanScreenshots(
+                limit: nil,
+                onItemFound: { item in
+                    Task { @MainActor in
+                        // Deduplicate — some may already be found in phase 1
+                        let isDuplicate = self.receipts.contains { $0.id == item.id }
+                            || self.junk.contains { $0.id == item.id }
+                            || self.uncategorized.contains { $0.id == item.id }
+                        if !isDuplicate {
+                            self.appendResult(item)
+                        }
+                    }
+                },
+                progressHandler: { current, total in
+                    Task { @MainActor in
+                        scanProgress = (current: current, total: total)
+                    }
+                }
+            )
+
+            await MainActor.run {
+                ignoredCount = 0
+                isScanning = false
+                let generator = UIImpactFeedbackGenerator(style: .medium)
+                generator.impactOccurred()
+            }
+            let count = await engine.ignoredCount
+            await MainActor.run { ignoredCount = count }
         }
     }
 
@@ -447,7 +557,7 @@ struct ScreenshotPurgeView: View {
             if success {
                 // Remove from UI instantly
                 for item in items {
-                    engine.removeFromBuckets(item.asset)
+                    removeFromBuckets(item.asset)
                     selectedAssets.remove(item.id)
                 }
 
@@ -479,9 +589,9 @@ struct ScreenshotPurgeView: View {
             let nextIndex = (currentIndex + offset) % tabOrder.count
             let nextTab = tabOrder[nextIndex]
             switch nextTab {
-            case .receipts where !engine.receipts.isEmpty,
-                 .junk where !engine.junk.isEmpty,
-                 .uncategorized where !engine.uncategorized.isEmpty:
+            case .receipts where !receipts.isEmpty,
+                 .junk where !junk.isEmpty,
+                 .uncategorized where !uncategorized.isEmpty:
                 selectedTab = nextTab
                 return
             default:

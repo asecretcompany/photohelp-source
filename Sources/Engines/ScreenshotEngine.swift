@@ -2,11 +2,10 @@ import Photos
 import Vision
 import UIKit
 
-/// Thread-safe engine for scanning screenshots with on-device OCR categorization.
+/// Thread-safe actor for scanning screenshots with on-device OCR categorization.
 /// Uses VNRecognizeTextRequest to sort screenshots into Receipts, Junk, and Uncategorized buckets.
 /// All text analysis happens privately on-device — nothing leaves the phone.
-@MainActor
-class ScreenshotEngine: ObservableObject {
+actor ScreenshotEngine {
 
     // MARK: - Types
 
@@ -25,35 +24,20 @@ class ScreenshotEngine: ObservableObject {
         let recognizedText: String  // for debugging / future search
     }
 
-    // MARK: - Published State
-
-    @Published var isScanning = false
-    @Published var quickPassDone = false
-    @Published var scanProgress: (current: Int, total: Int)?
-    @Published var receipts: [CategorizedScreenshot] = []
-    @Published var junk: [CategorizedScreenshot] = []
-    @Published var uncategorized: [CategorizedScreenshot] = []
-    @Published var totalScreenshotBytes: Int64 = 0
-    @Published var ignoredCount = 0
-
-    var scanTask: Task<Void, Never>?
-    private var isCancelled = false
-
     private let ignoredStore = IgnoredAssetsStore.shared
 
     // MARK: - Scanning
 
-    /// Scans ALL screenshots progressively: first 200 quickly, then the rest with a progress bar.
-    func scanScreenshots() async {
-        isScanning = true
-        quickPassDone = false
-        isCancelled = false
-        scanProgress = nil
-        receipts = []
-        junk = []
-        uncategorized = []
-        totalScreenshotBytes = 0
-
+    /// Scans screenshots with OCR, streaming results via callback.
+    /// - Parameters:
+    ///   - limit: Number of screenshots to scan. Pass nil to scan all.
+    ///   - onItemFound: Called on each categorized screenshot.
+    ///   - progressHandler: Called with (current, total) after each processed item.
+    func scanScreenshots(
+        limit: Int?,
+        onItemFound: @escaping @Sendable (CategorizedScreenshot) -> Void,
+        progressHandler: @escaping @Sendable (Int, Int) -> Void
+    ) async {
         let fetchOptions = PHFetchOptions()
         fetchOptions.predicate = NSPredicate(
             format: "mediaSubtype == %d",
@@ -64,97 +48,47 @@ class ScreenshotEngine: ObservableObject {
         let allScreenshots = PHAsset.fetchAssets(with: fetchOptions)
         let totalCount = allScreenshots.count
 
-        guard totalCount > 0 else {
-            isScanning = false
-            quickPassDone = true
-            return
-        }
+        guard totalCount > 0 else { return }
 
-        scanProgress = (current: 0, total: totalCount)
-
-        // Collect all screenshot assets, filtering out ignored ones
+        // Collect assets, filtering out ignored
         var assets: [PHAsset] = []
+        let limitToScan = limit ?? totalCount
         for i in 0..<totalCount {
             let asset = allScreenshots.object(at: i)
             if !ignoredStore.isGroupIgnored([asset.localIdentifier], context: .screenshots) {
                 assets.append(asset)
             }
+            if assets.count >= limitToScan { break }
         }
 
-        let quickPassLimit = min(200, assets.count)
+        guard !assets.isEmpty else { return }
 
-        // Use bounded concurrency to prevent UI thread starvation (max 4 concurrent computations)
         let maxConcurrent = 4
         var processedCount = 0
 
         await withTaskGroup(of: CategorizedScreenshot?.self) { group in
-            // Seed the initial tasks
             for i in 0..<min(maxConcurrent, assets.count) {
-                group.addTask { [weak self] in
-                    await self?.processScreenshot(assets[i])
-                }
+                group.addTask { await self.processScreenshot(assets[i]) }
             }
 
             var index = maxConcurrent
 
-            // As each finishes, append result to UI and schedule the next task
             for await result in group {
-                if isCancelled { break }
+                if Task.isCancelled { break }
 
                 if let result = result {
-                    self.appendResult(result)
+                    onItemFound(result)
                 }
-                
-                processedCount += 1
-                self.scanProgress = (current: processedCount, total: assets.count)
 
-                // After first 200, flip quickPassDone so UI shows results + progress bar
-                if processedCount == quickPassLimit && !self.quickPassDone {
-                    self.quickPassDone = true
-                }
-                
-                // Keep the UI tick fluid
-                await Task.yield()
+                processedCount += 1
+                progressHandler(processedCount, assets.count)
 
                 if index < assets.count {
                     let nextAsset = assets[index]
-                    group.addTask { [weak self] in
-                        await self?.processScreenshot(nextAsset)
-                    }
+                    group.addTask { await self.processScreenshot(nextAsset) }
                     index += 1
                 }
             }
-        }
-
-        ignoredCount = ignoredStore.ignoredCount(for: .screenshots)
-        quickPassDone = true
-        isScanning = false
-
-        // Haptic on scan completion
-        let generator = UIImpactFeedbackGenerator(style: .medium)
-        generator.impactOccurred()
-    }
-
-    /// Cancels the ongoing scan.
-    func cancelScan() {
-        isCancelled = true
-        scanTask?.cancel()
-        scanTask = nil
-        isScanning = false
-    }
-
-    private func appendResult(_ item: CategorizedScreenshot) {
-        totalScreenshotBytes += item.sizeInBytes
-        switch item.category {
-        case .receipts:
-            receipts.append(item)
-            receipts.sort { $0.sizeInBytes > $1.sizeInBytes }
-        case .junk:
-            junk.append(item)
-            junk.sort { $0.sizeInBytes > $1.sizeInBytes }
-        case .uncategorized:
-            uncategorized.append(item)
-            uncategorized.sort { $0.sizeInBytes > $1.sizeInBytes }
         }
     }
 
@@ -162,20 +96,14 @@ class ScreenshotEngine: ObservableObject {
 
     func ignoreScreenshot(_ asset: PHAsset) {
         ignoredStore.ignoreGroup([asset.localIdentifier], context: .screenshots)
-        removeFromBuckets(asset)
-        ignoredCount = ignoredStore.ignoredCount(for: .screenshots)
+    }
+
+    var ignoredCount: Int {
+        ignoredStore.ignoredCount(for: .screenshots)
     }
 
     func clearIgnored() {
         ignoredStore.clearAll(for: .screenshots)
-        ignoredCount = 0
-    }
-
-    /// Removes a deleted asset from the in-memory buckets instantly (no rescan needed).
-    func removeFromBuckets(_ asset: PHAsset) {
-        receipts.removeAll { $0.asset.localIdentifier == asset.localIdentifier }
-        junk.removeAll { $0.asset.localIdentifier == asset.localIdentifier }
-        uncategorized.removeAll { $0.asset.localIdentifier == asset.localIdentifier }
     }
 
     // MARK: - Private: Per-Screenshot Processing
