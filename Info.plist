@@ -33,6 +33,8 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>GIDClientID</key>
 	<string>18659882217-is8l5a84mrv61fnqv2kvlo2cd00g5p92.apps.googleusercontent.com</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>PhotoHelp saves photos from Google Photos to your Apple Photos library.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

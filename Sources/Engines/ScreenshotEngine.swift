@@ -28,37 +28,33 @@ actor ScreenshotEngine {
 
     // MARK: - Scanning
 
-    /// Scans screenshots with OCR, streaming results via callback.
+    /// Scans all screenshots with OCR in a single pass, streaming results via callbacks.
     /// - Parameters:
-    ///   - limit: Number of screenshots to scan. Pass nil to scan all.
     ///   - onItemFound: Called on each categorized screenshot.
     ///   - progressHandler: Called with (current, total) after each processed item.
     func scanScreenshots(
-        limit: Int?,
         onItemFound: @escaping @Sendable (CategorizedScreenshot) -> Void,
         progressHandler: @escaping @Sendable (Int, Int) -> Void
     ) async {
-        let fetchOptions = PHFetchOptions()
-        fetchOptions.predicate = NSPredicate(
-            format: "mediaSubtype == %d",
-            PHAssetMediaSubtype.photoScreenshot.rawValue
+        // Use Apple's built-in Screenshots smart album — catches all screenshots
+        // regardless of additional mediaSubtype flags (HDR, depth, etc.)
+        let smartAlbums = PHAssetCollection.fetchAssetCollections(
+            with: .smartAlbum, subtype: .smartAlbumScreenshots, options: nil
         )
+        guard let screenshotAlbum = smartAlbums.firstObject else { return }
+
+        let fetchOptions = PHFetchOptions()
         fetchOptions.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
 
-        let allScreenshots = PHAsset.fetchAssets(with: fetchOptions)
-        let totalCount = allScreenshots.count
-
-        guard totalCount > 0 else { return }
+        let allScreenshots = PHAsset.fetchAssets(in: screenshotAlbum, options: fetchOptions)
 
         // Collect assets, filtering out ignored
         var assets: [PHAsset] = []
-        let limitToScan = limit ?? totalCount
-        for i in 0..<totalCount {
+        for i in 0..<allScreenshots.count {
             let asset = allScreenshots.object(at: i)
             if !ignoredStore.isGroupIgnored([asset.localIdentifier], context: .screenshots) {
                 assets.append(asset)
             }
-            if assets.count >= limitToScan { break }
         }
 
         guard !assets.isEmpty else { return }
@@ -74,8 +70,6 @@ actor ScreenshotEngine {
             var index = maxConcurrent
 
             for await result in group {
-                if Task.isCancelled { break }
-
                 if let result = result {
                     onItemFound(result)
                 }

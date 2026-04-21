@@ -21,6 +21,7 @@ targets:
         UILaunchScreen: {}
         UIRequiresFullScreen: true
         CFBundleDisplayName: PhotoHelp
+        ITSAppUsesNonExemptEncryption: false
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSPhotoLibraryUsageDescription: "PhotoHelp needs access to your photos to find and help you clean up duplicates."

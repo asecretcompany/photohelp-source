@@ -480,7 +480,9 @@ struct ScreenshotPurgeView: View {
         }
     }
 
-    /// Progressive scan: quick 200 pass → show results → full scan in background.
+    /// Single-pass progressive scan: streams results as they're found.
+    /// UI transitions from spinner → results after 200 items (or at completion).
+    /// The scan continues seamlessly in the background with a progress bar.
     private func runProgressiveScan() {
         scanTask?.cancel()
 
@@ -493,48 +495,30 @@ struct ScreenshotPurgeView: View {
         totalScreenshotBytes = 0
 
         scanTask = Task {
-            // Phase 1: Quick pass — first 200
             await engine.scanScreenshots(
-                limit: 200,
                 onItemFound: { item in
                     Task { @MainActor in
-                        appendResult(item)
-                    }
-                },
-                progressHandler: { current, total in
-                    Task { @MainActor in
-                        scanProgress = (current: current, total: total)
-                    }
-                }
-            )
-
-            // Show results and start full scan
-            await MainActor.run { quickPassDone = true }
-            guard !Task.isCancelled else { return }
-
-            // Phase 2: Full scan
-            await engine.scanScreenshots(
-                limit: nil,
-                onItemFound: { item in
-                    Task { @MainActor in
-                        // Deduplicate — some may already be found in phase 1
-                        let isDuplicate = self.receipts.contains { $0.id == item.id }
-                            || self.junk.contains { $0.id == item.id }
-                            || self.uncategorized.contains { $0.id == item.id }
-                        if !isDuplicate {
-                            self.appendResult(item)
+                        self.appendResult(item)
+                        // Flip quickPassDone after 200 items to show results
+                        let totalItems = self.receipts.count + self.junk.count + self.uncategorized.count
+                        if !self.quickPassDone && totalItems >= 200 {
+                            self.quickPassDone = true
                         }
                     }
                 },
                 progressHandler: { current, total in
                     Task { @MainActor in
-                        scanProgress = (current: current, total: total)
+                        self.scanProgress = (current: current, total: total)
+                        // Also flip quickPassDone at completion if < 200 total
+                        if !self.quickPassDone && current == total {
+                            self.quickPassDone = true
+                        }
                     }
                 }
             )
 
             await MainActor.run {
-                ignoredCount = 0
+                quickPassDone = true  // Ensure it's set even for tiny libraries
                 isScanning = false
                 let generator = UIImpactFeedbackGenerator(style: .medium)
                 generator.impactOccurred()
