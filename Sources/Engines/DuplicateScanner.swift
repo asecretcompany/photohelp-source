@@ -20,7 +20,7 @@ actor DuplicateScanner {
     /// Progress: (scanned, total) hashing phase only.
     func findExactDuplicates(
         progressHandler: @escaping @Sendable (Int, Int) -> Void
-    ) async -> [[PHAsset]] {
+    ) async -> [DuplicateGroup] {
         // Fetch all images sorted by creation date
         let fetchOptions = PHFetchOptions()
         fetchOptions.predicate = NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)
@@ -68,7 +68,14 @@ actor DuplicateScanner {
             }
         }
 
-        return hashGroups.values.filter { $0.count > 1 }.map { Array($0) }
+        let rawGroups = hashGroups.values.filter { $0.count > 1 }.map { Array($0) }
+        var duplicateGroups: [DuplicateGroup] = []
+        for group in rawGroups {
+            let scored = await BestShotScorer.scoredAssets(group)
+            let bestID = scored.first?.asset.localIdentifier
+            duplicateGroups.append(DuplicateGroup(assets: group, recommendedKeepID: bestID))
+        }
+        return duplicateGroups
     }
 
     // MARK: - Near Duplicates
@@ -77,7 +84,7 @@ actor DuplicateScanner {
     /// Progress: (computed, total) feature print generation phase.
     func findNearDuplicates(
         progressHandler: @escaping @Sendable (Int, Int) -> Void
-    ) async -> [[PHAsset]] {
+    ) async -> [DuplicateGroup] {
         // Fetch assets sorted by creation date (required for time-bucketing)
         let fetchOptions = PHFetchOptions()
         fetchOptions.predicate = NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)
@@ -144,10 +151,13 @@ actor DuplicateScanner {
             groups.removeValue(forKey: repJ)
         }
 
-        // Collect groups with > 1 member
-        var nearDupGroups: [[PHAsset]] = []
+        // Collect groups with > 1 member, score each for best shot
+        var nearDupGroups: [DuplicateGroup] = []
         for (_, members) in groups where members.count > 1 {
-            nearDupGroups.append(members.map { prints[$0].asset })
+            let groupAssets = members.map { prints[$0].asset }
+            let scored = await BestShotScorer.scoredAssets(groupAssets)
+            let bestID = scored.first?.asset.localIdentifier
+            nearDupGroups.append(DuplicateGroup(assets: groupAssets, recommendedKeepID: bestID))
         }
         return nearDupGroups
     }

@@ -2,12 +2,19 @@ import Foundation
 import Photos
 import UIKit
 
+/// A group of duplicate or near-duplicate assets with an optional best-shot recommendation.
+struct DuplicateGroup: Sendable {
+    let assets: [PHAsset]
+    let recommendedKeepID: String?  // localIdentifier of best shot; nil = unknown
+}
+
 @MainActor
 class DuplicateEngine: ObservableObject {
     @Published var isScanning = false
-    @Published var exactDuplicates: [[PHAsset]] = []
-    @Published var nearMatches: [[PHAsset]] = []
+    @Published var exactDuplicates: [DuplicateGroup] = []
+    @Published var nearMatches: [DuplicateGroup] = []
     @Published var scanProgress: Double = 0  // 0.0–1.0 for progress bar
+    @Published var trustModeDeletedCount: Int? = nil
 
     private let scanner = DuplicateScanner()
     private let ignoredStore = IgnoredAssetsStore.shared
@@ -26,7 +33,7 @@ class DuplicateEngine: ObservableObject {
         }
 
         exactDuplicates = groups.filter { group in
-            !ignoredStore.isGroupIgnored(group.map { $0.localIdentifier }, context: .exactDuplicates)
+            !ignoredStore.isGroupIgnored(group.assets.map { $0.localIdentifier }, context: .exactDuplicates)
         }
         isScanning = false
         scanProgress = 1.0
@@ -47,7 +54,7 @@ class DuplicateEngine: ObservableObject {
         }
 
         nearMatches = groups.filter { group in
-            !ignoredStore.isGroupIgnored(group.map { $0.localIdentifier }, context: .nearMatches)
+            !ignoredStore.isGroupIgnored(group.assets.map { $0.localIdentifier }, context: .nearMatches)
         }
         isScanning = false
         scanProgress = 1.0
@@ -61,13 +68,20 @@ class DuplicateEngine: ObservableObject {
         let id = asset.localIdentifier
 
         exactDuplicates = exactDuplicates.compactMap { group in
-            let filtered = group.filter { $0.localIdentifier != id }
-            return filtered.count > 1 ? filtered : nil
+            let filtered = group.assets.filter { $0.localIdentifier != id }
+            guard filtered.count > 1 else { return nil }
+            // Keep recommendedKeepID if it still refers to a remaining asset
+            let keepID = filtered.first(where: { $0.localIdentifier == group.recommendedKeepID }) != nil
+                ? group.recommendedKeepID : filtered.first?.localIdentifier
+            return DuplicateGroup(assets: filtered, recommendedKeepID: keepID)
         }
 
         nearMatches = nearMatches.compactMap { group in
-            let filtered = group.filter { $0.localIdentifier != id }
-            return filtered.count > 1 ? filtered : nil
+            let filtered = group.assets.filter { $0.localIdentifier != id }
+            guard filtered.count > 1 else { return nil }
+            let keepID = filtered.first(where: { $0.localIdentifier == group.recommendedKeepID }) != nil
+                ? group.recommendedKeepID : filtered.first?.localIdentifier
+            return DuplicateGroup(assets: filtered, recommendedKeepID: keepID)
         }
     }
 
@@ -76,7 +90,7 @@ class DuplicateEngine: ObservableObject {
     func ignoreExactDuplicateGroup(at index: Int) {
         guard index < exactDuplicates.count else { return }
         let group = exactDuplicates[index]
-        let ids = group.map { $0.localIdentifier }
+        let ids = group.assets.map { $0.localIdentifier }
         ignoredStore.ignoreGroup(ids, context: .exactDuplicates)
         exactDuplicates.remove(at: index)
     }
@@ -84,7 +98,7 @@ class DuplicateEngine: ObservableObject {
     func ignoreNearMatchGroup(at index: Int) {
         guard index < nearMatches.count else { return }
         let group = nearMatches[index]
-        let ids = group.map { $0.localIdentifier }
+        let ids = group.assets.map { $0.localIdentifier }
         ignoredStore.ignoreGroup(ids, context: .nearMatches)
         nearMatches.remove(at: index)
     }

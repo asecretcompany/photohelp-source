@@ -246,6 +246,7 @@ actor PhotoSpaceSaverEngine {
             }
         }
 
+        // TODO: Phase 4 — run BestShotScorer.scoredAssets here once buildBurstGroup is made async
         let keepAsset = recommendedAsset ?? representativeAsset ?? burstAssets.firstObject!
         let totalSize = sizedAssets.reduce(Int64(0)) { $0 + $1.sizeInBytes }
         let keepSize = sizedAssets.first(where: { $0.asset.localIdentifier == keepAsset.localIdentifier })?.sizeInBytes ?? 0

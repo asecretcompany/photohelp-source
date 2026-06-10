@@ -8,6 +8,9 @@ final class AssetAnalysisRecord {
     var featurePrint: Data?                   // raw Float32 vector bytes
     var featurePrintCount: Int?               // number of Float32 elements
     var blurVariance: Float?
+    var aestheticsScore: Float?               // from CalculateImageAestheticsScoresRequest
+    var isUtility: Bool?                      // true = utility/junk according to aesthetics model
+    var faceCaptureQuality: Float?            // max across all detected faces; nil = no faces
 
     init(key: String) {
         self.key = key
@@ -20,6 +23,9 @@ struct CachedAnalysis: Sendable {
     var featurePrint: Data?
     var featurePrintCount: Int?
     var blurVariance: Float?
+    var aestheticsScore: Float?
+    var isUtility: Bool?
+    var faceCaptureQuality: Float?
 }
 
 @ModelActor
@@ -51,7 +57,10 @@ actor AnalysisCacheStore {
             modificationDate: record.modificationDate,
             featurePrint: record.featurePrint,
             featurePrintCount: record.featurePrintCount,
-            blurVariance: record.blurVariance
+            blurVariance: record.blurVariance,
+            aestheticsScore: record.aestheticsScore,
+            isUtility: record.isUtility,
+            faceCaptureQuality: record.faceCaptureQuality
         )
     }
 
@@ -65,16 +74,22 @@ actor AnalysisCacheStore {
             // Merge in place — only overwrite fields that the incoming analysis actually set,
             // so a partial write (e.g. QualityEngine writing blurVariance with featurePrint: nil)
             // does not clobber previously-stored fields.
-            if let v = analysis.modificationDate { record.modificationDate = v }
-            if let v = analysis.featurePrint      { record.featurePrint = v }
-            if let v = analysis.featurePrintCount { record.featurePrintCount = v }
-            if let v = analysis.blurVariance      { record.blurVariance = v }
+            if let v = analysis.modificationDate  { record.modificationDate = v }
+            if let v = analysis.featurePrint       { record.featurePrint = v }
+            if let v = analysis.featurePrintCount  { record.featurePrintCount = v }
+            if let v = analysis.blurVariance       { record.blurVariance = v }
+            if let v = analysis.aestheticsScore    { record.aestheticsScore = v }
+            if let v = analysis.isUtility          { record.isUtility = v }
+            if let v = analysis.faceCaptureQuality { record.faceCaptureQuality = v }
         } else {
             let record = AssetAnalysisRecord(key: key)
             record.modificationDate = analysis.modificationDate
             record.featurePrint = analysis.featurePrint
             record.featurePrintCount = analysis.featurePrintCount
             record.blurVariance = analysis.blurVariance
+            record.aestheticsScore = analysis.aestheticsScore
+            record.isUtility = analysis.isUtility
+            record.faceCaptureQuality = analysis.faceCaptureQuality
             modelContext.insert(record)
         }
         try? modelContext.save()
