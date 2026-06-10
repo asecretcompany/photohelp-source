@@ -167,55 +167,12 @@ actor ScreenshotEngine {
     // MARK: - Categorization Heuristics
 
     /// Categorizes a screenshot based on its OCR text content.
-    /// - Receipts/Documents: dollar amounts, "total", "order", "confirmation", high text density
-    /// - Junk/Memes: very little text, or social media UI patterns
-    /// - Uncategorized: everything else
+    /// Delegates to `ScreenshotCategorizer` for pure, testable logic.
     private nonisolated func categorize(text: String) -> Category {
-        let lowered = text.lowercased()
-        let wordCount = text.split(separator: " ").count
-
-        // Receipt / Document signals
-        let receiptPatterns = [
-            "$", "total", "subtotal", "tax", "order #", "order number",
-            "confirmation", "receipt", "invoice", "payment", "shipping",
-            "billing", "amount due", "card ending", "transaction",
-            "purchase", "qty", "quantity", "item total"
-        ]
-        let receiptMatches = receiptPatterns.filter { lowered.contains($0) }.count
-
-        // High confidence: multiple receipt signals or dollar amount + any receipt word
-        if receiptMatches >= 2 || (lowered.contains("$") && receiptMatches >= 1) {
-            return .receipts
+        switch ScreenshotCategorizer.categorize(text: text) {
+        case .receipts: return .receipts
+        case .junk: return .junk
+        case .uncategorized: return .uncategorized
         }
-
-        // Document signals (not receipts but still worth keeping)
-        let documentPatterns = [
-            "address", "phone", "email", "date:", "name:",
-            "appointment", "prescription", "doctor", "hospital",
-            "flight", "booking", "reservation", "itinerary",
-            "password", "username", "account", "reference"
-        ]
-        let documentMatches = documentPatterns.filter { lowered.contains($0) }.count
-        if documentMatches >= 2 || (wordCount > 50 && documentMatches >= 1) {
-            return .receipts  // Documents go in the "keep" bucket
-        }
-
-        // Junk / Meme signals: very little text content
-        if wordCount <= 5 {
-            return .junk
-        }
-
-        // Social media UI clutter
-        let socialPatterns = [
-            "retweet", "like", "follow", "share", "comment",
-            "views", "subscribers", "❤️", "👍", "😂",
-            "tiktok", "instagram", "snapchat", "facebook"
-        ]
-        let socialMatches = socialPatterns.filter { lowered.contains($0) }.count
-        if socialMatches >= 2 {
-            return .junk
-        }
-
-        return .uncategorized
     }
 }

@@ -586,25 +586,7 @@ actor QualityEngine {
     /// Determines if an eye is closed by calculating the Eye Aspect Ratio (EAR).
     /// Static so it can be called from Task.detached without capturing self.
     private nonisolated static func isEyeClosedStatic(_ eye: VNFaceLandmarkRegion2D?, threshold: Float) -> Bool {
-        guard let eye = eye else { return false }
-        let points = eye.normalizedPoints
-
-        // Need at least 6 points for EAR calculation (standard eye landmark layout)
-        guard points.count >= 6 else { return false }
-
-        // Eye Aspect Ratio (EAR):
-        // EAR = (|p2-p6| + |p3-p5|) / (2 * |p1-p4|)
-        let vertical1 = pointDistance(points[1], points[5])
-        let vertical2 = pointDistance(points[2], points[4])
-        let horizontal = pointDistance(points[0], points[3])
-
-        guard horizontal > 0 else { return false }
-
-        let ear = (vertical1 + vertical2) / (2.0 * horizontal)
-        return Float(ear) < threshold
-    }
-
-    private nonisolated static func pointDistance(_ a: CGPoint, _ b: CGPoint) -> CGFloat {
-        sqrt(pow(a.x - b.x, 2) + pow(a.y - b.y, 2))
+        guard let eye else { return false }
+        return EyeMath.isEyeClosed(points: Array(eye.normalizedPoints), threshold: threshold)
     }
 }

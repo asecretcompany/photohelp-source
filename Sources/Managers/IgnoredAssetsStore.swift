@@ -29,9 +29,11 @@ final class IgnoredAssetsStore: @unchecked Sendable {
     }
     
     static let shared = IgnoredAssetsStore()
-    private let defaults = UserDefaults.standard
-    
-    private init() {}
+    private let defaults: UserDefaults
+
+    init(_ defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
     
     // MARK: - Public API
     
