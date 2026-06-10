@@ -7,6 +7,12 @@ struct DuplicateScannerView: View {
     @State private var showDeleteConfirmation = false
     @State private var assetsToDelete: [PHAsset] = []
 
+    private var assetsToDeleteInTrustMode: [PHAsset] {
+        engine.exactDuplicates.flatMap { group in
+            group.assets.filter { $0.localIdentifier != group.recommendedKeepID }
+        }
+    }
+
     var body: some View {
         ZStack(alignment: .bottom) {
             VStack {
@@ -33,15 +39,13 @@ struct DuplicateScannerView: View {
                     List {
                         if !engine.exactDuplicates.isEmpty {
                             // Trust Mode button — delete all non-recommended assets in one OS prompt
-                            let toDelete = engine.exactDuplicates.flatMap { group in
-                                group.assets.filter { $0.localIdentifier != group.recommendedKeepID }
-                            }
-                            if !toDelete.isEmpty {
+                            if !assetsToDeleteInTrustMode.isEmpty {
                                 Section {
                                     Button(action: {
                                         Task {
                                             let generator = UIImpactFeedbackGenerator(style: .medium)
                                             generator.impactOccurred()
+                                            let toDelete = assetsToDeleteInTrustMode
                                             let n = toDelete.count
                                             let success = await DeletionEngine.deleteAssetsSafely(assetsToDelete: toDelete)
                                             if success {

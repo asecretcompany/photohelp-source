@@ -13,6 +13,7 @@ enum BestShotScorer {
         faceQuality: Float?,
         blurVariance: Float?
     ) -> Float {
+        guard aesthetics != nil || faceQuality != nil || blurVariance != nil else { return 0 }
         // If faces are present, face capture quality dominates
         if let fq = faceQuality, fq >= 0 {
             let aestheticsContrib = aesthetics.map { $0 * 0.4 } ?? 0
