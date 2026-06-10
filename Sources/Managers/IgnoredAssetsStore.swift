@@ -24,6 +24,8 @@ final class IgnoredAssetsStore: @unchecked Sendable {
         case photoLive       = "ignored_photo_live"
         case photoBurst      = "ignored_photo_burst"
         case photoJPEG       = "ignored_photo_jpeg"
+        case accidentalPhotos  = "ignored_accidental"
+        case smudgedPhotos     = "ignored_smudged"
     }
     
     static let shared = IgnoredAssetsStore()
