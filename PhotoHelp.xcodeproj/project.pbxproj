@@ -21,6 +21,7 @@
 		60B91CE88036D8949E558CF2 /* PhotoQualityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE666BAA640B4BC21E3D2C67 /* PhotoQualityView.swift */; };
 		620163FFA02997F86673127A /* WelcomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A0EB7B0C3AA393C433CEA4C /* WelcomeView.swift */; };
 		6607ACC08715E46DEFA7336C /* StorageCoachView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5963C9FFC46EBE6D238DA15B /* StorageCoachView.swift */; };
+		698B3B1A5FC26F18F7920917 /* ImageReencoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C26D388566FEBFC600EC106 /* ImageReencoder.swift */; };
 		73767ACE6F88D71552FC121A /* CompressionEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = C33DEB7FE37D8D217A0E4806 /* CompressionEngine.swift */; };
 		739BE4F5462954B5823E3778 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A812B7C4309F7825F65D1B05 /* PrivacyInfo.xcprivacy */; };
 		7C4E6FAD2CE6CB30C24E9F68 /* DuplicateScannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DE383C73AB0578A6C3AEEC9 /* DuplicateScannerView.swift */; };
@@ -59,6 +60,7 @@
 		1E0E5B9156C2862394A15607 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		27C781AA0CA85F837BAA240B /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		2A0EB7B0C3AA393C433CEA4C /* WelcomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeView.swift; sourceTree = "<group>"; };
+		2C26D388566FEBFC600EC106 /* ImageReencoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageReencoder.swift; sourceTree = "<group>"; };
 		37C9D83FCD547CA08D8260F8 /* QualityEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QualityEngine.swift; sourceTree = "<group>"; };
 		4CB5068235877CEFF577EE30 /* PhotoSpaceSaverEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoSpaceSaverEngine.swift; sourceTree = "<group>"; };
 		56F9D271F0FF9A2E15CE3203 /* PhotoSpaceHogsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoSpaceHogsView.swift; sourceTree = "<group>"; };
@@ -131,6 +133,7 @@
 			children = (
 				6AE99F9FE8B582F3156CFDDD /* AssetImageLoader.swift */,
 				0B64ACA23C8EE83461111C79 /* IgnoredAssetsStore.swift */,
+				2C26D388566FEBFC600EC106 /* ImageReencoder.swift */,
 				18C2639728FD46F0B60FE664 /* PermissionsManager.swift */,
 				87C59A109C7147872BD278B4 /* SharingHelper.swift */,
 			);
@@ -309,6 +312,7 @@
 				BCF50C59E7D2ED86FBC4AA42 /* GoogleBackupEngine.swift in Sources */,
 				2D60C6F07539C55EC9424D91 /* HomeView.swift in Sources */,
 				1CA02198F9D29508CB7D2743 /* IgnoredAssetsStore.swift in Sources */,
+				698B3B1A5FC26F18F7920917 /* ImageReencoder.swift in Sources */,
 				95D1B6ECC45C166EA6F9277C /* NativePhotoPicker.swift in Sources */,
 				83139BB15B0061DA12E18EE2 /* PermissionsManager.swift in Sources */,
 				60B91CE88036D8949E558CF2 /* PhotoQualityView.swift in Sources */,

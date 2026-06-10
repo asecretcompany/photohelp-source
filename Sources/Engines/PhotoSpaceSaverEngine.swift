@@ -1,7 +1,6 @@
 import Photos
 import UIKit
 import UniformTypeIdentifiers
-import CoreImage
 
 /// Thread-safe actor for finding and optimizing space-wasting photos.
 /// Detects ProRAW, Live Photos, Burst groups, and JPEG photos that can be optimized.
@@ -272,14 +271,7 @@ actor PhotoSpaceSaverEngine {
             return .failure(OptimizeError.exportFailed)
         }
 
-        guard let ciImage = CIImage(data: imageData) else {
-            return .failure(OptimizeError.exportFailed)
-        }
-
-        // Encode as HEIF
-        let context = CIContext()
-        let colorSpace = ciImage.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!
-        guard let heifData = context.heifRepresentation(of: ciImage, format: .RGBA8, colorSpace: colorSpace) else {
+        guard let heifData = ImageReencoder.heifData(from: imageData) else {
             return .failure(OptimizeError.saveFailed("HEIF encoding failed"))
         }
 
@@ -289,7 +281,8 @@ actor PhotoSpaceSaverEngine {
 
         let savedBytes = originalSize - Int64(heifData.count)
 
-        // Save to photo library
+        // Save to photo library, capturing placeholder for album restoration
+        var placeholder: PHObjectPlaceholder?
         do {
             try await PHPhotoLibrary.shared().performChanges {
                 let request = PHAssetCreationRequest.forAsset()
@@ -297,9 +290,18 @@ actor PhotoSpaceSaverEngine {
                 request.creationDate = asset.creationDate
                 request.location = asset.location
                 request.isFavorite = asset.isFavorite
+                placeholder = request.placeholderForCreatedAsset
             }
         } catch {
             return .failure(OptimizeError.saveFailed(error.localizedDescription))
+        }
+
+        // Restore album membership for the new asset
+        if let localID = placeholder?.localIdentifier {
+            let result = PHAsset.fetchAssets(withLocalIdentifiers: [localID], options: nil)
+            if let newAsset = result.firstObject {
+                await ImageReencoder.add(newAsset, toAlbumsOf: asset)
+            }
         }
 
         return .success(savedBytes)
@@ -327,7 +329,8 @@ actor PhotoSpaceSaverEngine {
             return .failure(OptimizeError.exportFailed)
         }
 
-        // Save as a new still photo
+        // Save as a new still photo, capturing placeholder for album restoration
+        var placeholder: PHObjectPlaceholder?
         do {
             try await PHPhotoLibrary.shared().performChanges {
                 let request = PHAssetCreationRequest.forAsset()
@@ -335,9 +338,18 @@ actor PhotoSpaceSaverEngine {
                 request.creationDate = asset.creationDate
                 request.location = asset.location
                 request.isFavorite = asset.isFavorite
+                placeholder = request.placeholderForCreatedAsset
             }
         } catch {
             return .failure(OptimizeError.saveFailed(error.localizedDescription))
+        }
+
+        // Restore album membership for the new asset
+        if let localID = placeholder?.localIdentifier {
+            let result = PHAsset.fetchAssets(withLocalIdentifiers: [localID], options: nil)
+            if let newAsset = result.firstObject {
+                await ImageReencoder.add(newAsset, toAlbumsOf: asset)
+            }
         }
 
         return .success(videoBytes)
@@ -353,14 +365,7 @@ actor PhotoSpaceSaverEngine {
             return .failure(OptimizeError.exportFailed)
         }
 
-        guard let ciImage = CIImage(data: imageData) else {
-            return .failure(OptimizeError.exportFailed)
-        }
-
-        // Encode as HEIF
-        let context = CIContext()
-        let colorSpace = ciImage.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!
-        guard let heifData = context.heifRepresentation(of: ciImage, format: .RGBA8, colorSpace: colorSpace) else {
+        guard let heifData = ImageReencoder.heifData(from: imageData) else {
             return .failure(OptimizeError.saveFailed("HEIF encoding failed"))
         }
 
@@ -370,7 +375,8 @@ actor PhotoSpaceSaverEngine {
 
         let savedBytes = originalSize - Int64(heifData.count)
 
-        // Save to photo library
+        // Save to photo library, capturing placeholder for album restoration
+        var placeholder: PHObjectPlaceholder?
         do {
             try await PHPhotoLibrary.shared().performChanges {
                 let request = PHAssetCreationRequest.forAsset()
@@ -378,9 +384,18 @@ actor PhotoSpaceSaverEngine {
                 request.creationDate = asset.creationDate
                 request.location = asset.location
                 request.isFavorite = asset.isFavorite
+                placeholder = request.placeholderForCreatedAsset
             }
         } catch {
             return .failure(OptimizeError.saveFailed(error.localizedDescription))
+        }
+
+        // Restore album membership for the new asset
+        if let localID = placeholder?.localIdentifier {
+            let result = PHAsset.fetchAssets(withLocalIdentifiers: [localID], options: nil)
+            if let newAsset = result.firstObject {
+                await ImageReencoder.add(newAsset, toAlbumsOf: asset)
+            }
         }
 
         return .success(savedBytes)
