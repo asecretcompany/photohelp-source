@@ -619,7 +619,7 @@ class GoogleBackupEngine: ObservableObject {
         do {
             let (responseData, response) = try await URLSession.shared.upload(for: request, fromFile: url)
             guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else { return nil }
-            return String(data: responseData, encoding: .utf8)
+            return String(data: responseData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
         } catch {
             return nil
         }
@@ -664,7 +664,9 @@ class GoogleBackupEngine: ObservableObject {
                 // Count how many were successfully created
                 if let json = try? JSONSerialization.jsonObject(with: responseData) as? [String: Any],
                    let newItems = json["newMediaItems"] as? [[String: Any]] {
-                    created += newItems.filter { ($0["status"] as? [String: Any])?["code"] as? Int == nil }.count
+                    created += newItems.filter {
+                        (($0["status"] as? [String: Any])?["code"] as? Int ?? 0) == 0
+                    }.count
                 } else {
                     created += chunk.count  // assume success if we can't parse
                 }
