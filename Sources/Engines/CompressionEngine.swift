@@ -11,25 +11,25 @@ actor CompressionEngine {
 
     enum CompressionQuality: String, CaseIterable, Identifiable {
         case good = "Good (720p)"
-        case better = "Better (1080p)"
-        case best = "Best (4K, lower bitrate)"
+        case better = "Better (1080p, HEVC)"
+        case best = "Best (4K, HEVC)"
 
         var id: String { rawValue }
 
         var exportPreset: String {
             switch self {
-            case .good: return AVAssetExportPreset1280x720
-            case .better: return AVAssetExportPreset1920x1080
-            case .best: return AVAssetExportPresetHighestQuality
+            case .good: return AVAssetExportPreset1280x720         // no HEVC preset at 720p — keep H.264
+            case .better: return AVAssetExportPresetHEVC1920x1080
+            case .best: return AVAssetExportPresetHEVC3840x2160
             }
         }
 
         /// Approximate target bitrate in bits per second for size estimation.
         var estimatedBitrate: Double {
             switch self {
-            case .good: return 5_000_000      // ~5 Mbps for 720p
-            case .better: return 10_000_000   // ~10 Mbps for 1080p
-            case .best: return 25_000_000     // ~25 Mbps for re-encoded 4K
+            case .good: return 4_000_000      // ~4 Mbps H.264 720p (no HEVC at this tier)
+            case .better: return 6_000_000    // ~6 Mbps HEVC 1080p
+            case .best: return 14_000_000     // ~14 Mbps HEVC 4K
             }
         }
 
@@ -221,10 +221,6 @@ actor CompressionEngine {
             return .failure(CompressionError.exportSessionCreationFailed)
         }
 
-        exportSession.outputURL = tempOutputURL
-        exportSession.outputFileType = .mov
-        exportSession.shouldOptimizeForNetworkUse = true
-
         // Monitor progress. Swift 6: the task must not capture the non-Sendable
         // export session, so capture its Sendable `states` async sequence instead.
         let exportStates = exportSession.states(updateInterval: 0.25)
@@ -236,13 +232,13 @@ actor CompressionEngine {
             }
         }
 
-        await exportSession.export()
-        progressTask.cancel()
-
-        guard exportSession.status == .completed else {
-            let errorMsg = exportSession.error?.localizedDescription ?? "Unknown export error"
-            return .failure(CompressionError.transcodingFailed(errorMsg))
+        do {
+            try await exportSession.export(to: tempOutputURL, as: .mov)
+        } catch {
+            progressTask.cancel()
+            return .failure(CompressionError.transcodingFailed(error.localizedDescription))
         }
+        progressTask.cancel()
 
         let compressedSize = (try? FileManager.default.attributesOfItem(atPath: tempOutputURL.path)[.size] as? Int64) ?? 0
 
@@ -303,10 +299,6 @@ actor CompressionEngine {
             return .failure(CompressionError.exportSessionCreationFailed)
         }
 
-        exportSession.outputURL = tempOutputURL
-        exportSession.outputFileType = .mov
-        exportSession.shouldOptimizeForNetworkUse = true
-
         // Monitor progress. Swift 6: the task must not capture the non-Sendable
         // export session, so capture its Sendable `states` async sequence instead.
         let exportStates = exportSession.states(updateInterval: 0.25)
@@ -319,13 +311,13 @@ actor CompressionEngine {
         }
 
         // 3. Run the export
-        await exportSession.export()
-        progressTask.cancel()
-
-        guard exportSession.status == .completed else {
-            let errorMsg = exportSession.error?.localizedDescription ?? "Unknown export error"
-            return .failure(CompressionError.transcodingFailed(errorMsg))
+        do {
+            try await exportSession.export(to: tempOutputURL, as: .mov)
+        } catch {
+            progressTask.cancel()
+            return .failure(CompressionError.transcodingFailed(error.localizedDescription))
         }
+        progressTask.cancel()
 
         let compressedSize = (try? FileManager.default.attributesOfItem(atPath: tempOutputURL.path)[.size] as? Int64) ?? 0
 
@@ -394,10 +386,6 @@ actor CompressionEngine {
             return .failure(CompressionError.exportSessionCreationFailed)
         }
 
-        exportSession.outputURL = tempOutputURL
-        exportSession.outputFileType = .mov
-        exportSession.shouldOptimizeForNetworkUse = true
-
         // Monitor progress. Swift 6: the task must not capture the non-Sendable
         // export session, so capture its Sendable `states` async sequence instead.
         let exportStates = exportSession.states(updateInterval: 0.25)
@@ -410,13 +398,13 @@ actor CompressionEngine {
         }
 
         // 3. Run the export
-        await exportSession.export()
-        progressTask.cancel()
-
-        guard exportSession.status == .completed else {
-            let errorMsg = exportSession.error?.localizedDescription ?? "Unknown export error"
-            return .failure(CompressionError.transcodingFailed(errorMsg))
+        do {
+            try await exportSession.export(to: tempOutputURL, as: .mov)
+        } catch {
+            progressTask.cancel()
+            return .failure(CompressionError.transcodingFailed(error.localizedDescription))
         }
+        progressTask.cancel()
 
         let compressedSize = (try? FileManager.default.attributesOfItem(atPath: tempOutputURL.path)[.size] as? Int64) ?? 0
 
