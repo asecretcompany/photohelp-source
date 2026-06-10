@@ -10,15 +10,16 @@ enum ImageReencoder {
         guard let source = CGImageSourceCreateWithData(sourceData as CFData, nil) else { return nil }
 
         let output = NSMutableData()
-        guard let dest = CGImageDestinationCreateWithData(output, "public.heic" as CFString, 1, nil) else { return nil }
+        guard let dest = CGImageDestinationCreateWithData(output as CFMutableData, "public.heic" as CFString, 1, nil) else { return nil }
 
-        // Copy all source properties (EXIF, GPS, TIFF, etc.) into destination
-        let sourceProperties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] ?? [:]
-        var destProperties = sourceProperties
-        destProperties[kCGImageDestinationLossyCompressionQuality] = quality
-        destProperties[kCGImageDestinationMergeMetadata] = true
+        guard let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
 
-        CGImageDestinationAddImageFromSource(dest, source, 0, destProperties as CFDictionary)
+        // Copy metadata separately — kCGImageDestinationMergeMetadata only works with CopyImageSource,
+        // not AddImageFromSource. CGImageDestinationAddImageAndMetadata is the cross-format path.
+        let metadata = CGImageSourceCopyMetadataAtIndex(source, 0, nil)  // nil if source has no metadata
+
+        let imageOptions: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: quality]
+        CGImageDestinationAddImageAndMetadata(dest, cgImage, metadata, imageOptions as CFDictionary)
 
         guard CGImageDestinationFinalize(dest) else { return nil }
         return output as Data
