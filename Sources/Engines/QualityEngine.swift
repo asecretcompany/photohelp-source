@@ -198,7 +198,11 @@ actor QualityEngine {
     /// Analyzes a single photo for blur using Laplacian variance.
     /// The Laplacian operator highlights edges — a sharp photo has high variance, a blurry one has low.
     private nonisolated func analyzeBlur(asset: PHAsset) async -> QualityIssue? {
-        guard let image = await requestThumbnail(for: asset, size: CGSize(width: 256, height: 256)) else {
+        guard let image = await AssetImageLoader.thumbnail(
+            for: asset,
+            targetSize: CGSize(width: 256, height: 256),
+            allowNetwork: false
+        ) else {
             return nil
         }
         guard let cgImage = image.cgImage else { return nil }
@@ -293,7 +297,11 @@ actor QualityEngine {
     /// Analyzes a single photo for faces with closed eyes using Vision face landmarks.
     private nonisolated func analyzeEyesClosed(asset: PHAsset) async -> QualityIssue? {
         // Use 512x512 — faces need more resolution than blur detection
-        guard let image = await requestThumbnail(for: asset, size: CGSize(width: 512, height: 512)) else {
+        guard let image = await AssetImageLoader.thumbnail(
+            for: asset,
+            targetSize: CGSize(width: 512, height: 512),
+            allowNetwork: false
+        ) else {
             return nil
         }
         guard let cgImage = image.cgImage else { return nil }
@@ -368,28 +376,5 @@ actor QualityEngine {
         sqrt(pow(a.x - b.x, 2) + pow(a.y - b.y, 2))
     }
 
-    // MARK: - Private: Thumbnail Loading
 
-    /// Requests a thumbnail image from PhotoKit at the specified size.
-    private nonisolated func requestThumbnail(for asset: PHAsset, size: CGSize) async -> UIImage? {
-        await withCheckedContinuation { continuation in
-            let options = PHImageRequestOptions()
-            options.isNetworkAccessAllowed = false  // Don't trigger iCloud downloads
-            options.deliveryMode = .fastFormat
-            options.isSynchronous = false
-            options.resizeMode = .fast
-
-            PHImageManager.default().requestImage(
-                for: asset,
-                targetSize: size,
-                contentMode: .aspectFit,
-                options: options
-            ) { image, info in
-                let isDegraded = (info?[PHImageResultIsDegradedKey] as? Bool) ?? false
-                if !isDegraded {
-                    continuation.resume(returning: image)
-                }
-            }
-        }
-    }
 }

@@ -115,7 +115,11 @@ actor ScreenshotEngine {
         }
 
         // Request a 512x512 thumbnail for OCR (screenshots have small text)
-        guard let image = await requestThumbnail(for: asset, size: CGSize(width: 512, height: 512)) else {
+        guard let image = await AssetImageLoader.thumbnail(
+            for: asset,
+            targetSize: CGSize(width: 512, height: 512),
+            allowNetwork: false
+        ) else {
             return CategorizedScreenshot(
                 id: asset.localIdentifier,
                 asset: asset,
@@ -136,30 +140,6 @@ actor ScreenshotEngine {
             sizeInBytes: totalBytes,
             recognizedText: recognizedText
         )
-    }
-
-    /// Requests a thumbnail image from PhotoKit at the specified size.
-    private nonisolated func requestThumbnail(for asset: PHAsset, size: CGSize) async -> UIImage? {
-        await withCheckedContinuation { continuation in
-            let options = PHImageRequestOptions()
-            options.isNetworkAccessAllowed = false  // Don't trigger iCloud downloads
-            options.deliveryMode = .fastFormat
-            options.isSynchronous = false
-            options.resizeMode = .fast
-
-            PHImageManager.default().requestImage(
-                for: asset,
-                targetSize: size,
-                contentMode: .aspectFit,
-                options: options
-            ) { image, info in
-                // Only accept the final image (ignore degraded placeholder)
-                let isDegraded = (info?[PHImageResultIsDegradedKey] as? Bool) ?? false
-                if !isDegraded {
-                    continuation.resume(returning: image)
-                }
-            }
-        }
     }
 
     /// Runs VNRecognizeTextRequest on a UIImage and returns the concatenated recognized text.
