@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		0562985CA068E4C77719F2F0 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1E0E5B9156C2862394A15607 /* Assets.xcassets */; };
 		1CA02198F9D29508CB7D2743 /* IgnoredAssetsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B64ACA23C8EE83461111C79 /* IgnoredAssetsStore.swift */; };
+		25BF2C8271DDB2B06654EECA /* AnalysisCacheStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7797B6EC711F7D709CA09370 /* AnalysisCacheStore.swift */; };
 		2D60C6F07539C55EC9424D91 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA65FF3251ED9725455AD77E /* HomeView.swift */; };
 		3456865E9990B3FA0BA43033 /* SpaceSaverEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77FBB193055C0F4A8D6B4145 /* SpaceSaverEngine.swift */; };
 		3BF5316F0E7558B8E58C016E /* ScreenshotEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = E001523E749BDACE9DCA91E4 /* ScreenshotEngine.swift */; };
@@ -29,6 +30,7 @@
 		83139BB15B0061DA12E18EE2 /* PermissionsManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18C2639728FD46F0B60FE664 /* PermissionsManager.swift */; };
 		84DAA911B588C2ABFC497599 /* PhotoSpaceSaverEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CB5068235877CEFF577EE30 /* PhotoSpaceSaverEngine.swift */; };
 		95D1B6ECC45C166EA6F9277C /* NativePhotoPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6CA2A13B37A22870859737F /* NativePhotoPicker.swift */; };
+		996D3D52A9805AEC0C4D373D /* FeaturePrintMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A3022FC4DD6A927920DCA71 /* FeaturePrintMath.swift */; };
 		A47605B5B0F4A2725911CE7A /* SmokeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2648223BF4B03CAE2F7016D /* SmokeTests.swift */; };
 		A78524EF5887F60BFC91467F /* DuplicateEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83DCA25A563B7757E28908C7 /* DuplicateEngine.swift */; };
 		A89E71D2C91D9F8716523D74 /* PhotoTidyApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = D72A9CD2634371398A05C4EC /* PhotoTidyApp.swift */; };
@@ -68,8 +70,10 @@
 		5963C9FFC46EBE6D238DA15B /* StorageCoachView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StorageCoachView.swift; sourceTree = "<group>"; };
 		65DF46921A9AD0AFDB030080 /* TransferHubView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransferHubView.swift; sourceTree = "<group>"; };
 		6AE99F9FE8B582F3156CFDDD /* AssetImageLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssetImageLoader.swift; sourceTree = "<group>"; };
+		7797B6EC711F7D709CA09370 /* AnalysisCacheStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnalysisCacheStore.swift; sourceTree = "<group>"; };
 		77FBB193055C0F4A8D6B4145 /* SpaceSaverEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceSaverEngine.swift; sourceTree = "<group>"; };
 		791292D7A41D8C721BC8792D /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
+		7A3022FC4DD6A927920DCA71 /* FeaturePrintMath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeaturePrintMath.swift; sourceTree = "<group>"; };
 		83DCA25A563B7757E28908C7 /* DuplicateEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuplicateEngine.swift; sourceTree = "<group>"; };
 		87C59A109C7147872BD278B4 /* SharingHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharingHelper.swift; sourceTree = "<group>"; };
 		8DE383C73AB0578A6C3AEEC9 /* DuplicateScannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuplicateScannerView.swift; sourceTree = "<group>"; };
@@ -131,7 +135,9 @@
 		91F8E24633E41A64CB6CBBE1 /* Managers */ = {
 			isa = PBXGroup;
 			children = (
+				7797B6EC711F7D709CA09370 /* AnalysisCacheStore.swift */,
 				6AE99F9FE8B582F3156CFDDD /* AssetImageLoader.swift */,
+				7A3022FC4DD6A927920DCA71 /* FeaturePrintMath.swift */,
 				0B64ACA23C8EE83461111C79 /* IgnoredAssetsStore.swift */,
 				2C26D388566FEBFC600EC106 /* ImageReencoder.swift */,
 				18C2639728FD46F0B60FE664 /* PermissionsManager.swift */,
@@ -303,11 +309,13 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				25BF2C8271DDB2B06654EECA /* AnalysisCacheStore.swift in Sources */,
 				DA4C5C5B437C108244BE8E8E /* AssetImageLoader.swift in Sources */,
 				73767ACE6F88D71552FC121A /* CompressionEngine.swift in Sources */,
 				585DE5E2B8A99EB41F13C268 /* DeletionEngine.swift in Sources */,
 				A78524EF5887F60BFC91467F /* DuplicateEngine.swift in Sources */,
 				7C4E6FAD2CE6CB30C24E9F68 /* DuplicateScannerView.swift in Sources */,
+				996D3D52A9805AEC0C4D373D /* FeaturePrintMath.swift in Sources */,
 				AD57D94EC1303757D5A3EE23 /* FullScreenPreviewView.swift in Sources */,
 				BCF50C59E7D2ED86FBC4AA42 /* GoogleBackupEngine.swift in Sources */,
 				2D60C6F07539C55EC9424D91 /* HomeView.swift in Sources */,

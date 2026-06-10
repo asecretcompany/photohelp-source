@@ -1,4 +1,4 @@
-import Vision
+@preconcurrency import Vision
 import Photos
 
 /// Thread-safe actor for generating and comparing visual fingerprints
@@ -10,6 +10,9 @@ actor SimilarityEngine {
     /// Swift 6: the observation is freshly created and never stored in actor state,
     /// so it is `sending` — ownership transfers to the (main-actor) caller.
     func generateFeaturePrint(for asset: PHAsset) async throws -> sending VNFeaturePrintObservation {
+        // Cache read is handled by FeaturePrintMath in DuplicateScanner (Phase 3).
+        // We still write through to cache here for future use.
+
         // Use AssetImageLoader for the image fetch — network allowed so similarity
         // comparisons work even for iCloud-optimised assets.
         guard let image = await AssetImageLoader.thumbnail(
@@ -24,16 +27,26 @@ actor SimilarityEngine {
             throw URLError(.cannotDecodeContentData)
         }
 
-        let request = VNGenerateImageFeaturePrintRequest()
-        let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
-
-        try handler.perform([request])
-
-        if let observation = request.results?.first as? VNFeaturePrintObservation {
+        let observation = try await Task.detached(priority: .userInitiated) {
+            let request = VNGenerateImageFeaturePrintRequest()
+            let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+            try handler.perform([request])
+            guard let observation = request.results?.first as? VNFeaturePrintObservation else {
+                throw URLError(.unknown)
+            }
             return observation
-        } else {
-            throw URLError(.unknown)
-        }
+        }.value
+
+        // Write feature print data through to the cache for Phase 3 (DuplicateScanner).
+        let cache = AnalysisCacheStore.shared
+        let analysis = CachedAnalysis(
+            modificationDate: asset.modificationDate,
+            featurePrint: observation.data,
+            featurePrintCount: observation.elementCount
+        )
+        await cache.upsert(analysis, key: asset.localIdentifier)
+
+        return observation
     }
     
     /// Compares two fingerprints. 0.0 is an exact match. < 10.0 is a near-duplicate.

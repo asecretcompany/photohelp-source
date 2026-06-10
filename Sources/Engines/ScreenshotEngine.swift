@@ -146,32 +146,22 @@ actor ScreenshotEngine {
     private nonisolated func performOCR(on image: UIImage) async -> String {
         guard let cgImage = image.cgImage else { return "" }
 
-        return await withCheckedContinuation { continuation in
-            // Offload synchronous Vision perform() call natively off the Swift task pool
-            DispatchQueue.global(qos: .userInitiated).async {
-                let request = VNRecognizeTextRequest { request, error in
-                    guard let observations = request.results as? [VNRecognizedTextObservation], error == nil else {
-                        continuation.resume(returning: "")
-                        return
-                    }
+        return await Task.detached(priority: .userInitiated) {
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = true
 
-                    let text = observations
-                        .compactMap { $0.topCandidates(1).first?.string }
-                        .joined(separator: " ")
-
-                    continuation.resume(returning: text)
-                }
-                request.recognitionLevel = .accurate
-                request.usesLanguageCorrection = true
-
-                let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
-                do {
-                    try handler.perform([request])
-                } catch {
-                    continuation.resume(returning: "")
-                }
+            let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+            do {
+                try handler.perform([request])
+            } catch {
+                return ""
             }
-        }
+
+            return (request.results ?? [])
+                .compactMap { $0.topCandidates(1).first?.string }
+                .joined(separator: " ")
+        }.value
     }
 
     // MARK: - Categorization Heuristics
