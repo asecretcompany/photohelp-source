@@ -1,3 +1,4 @@
+// VNFeaturePrintObservation is immutable post-perform; `sending` enforces unique ownership across the actor boundary.
 @preconcurrency import Vision
 import Photos
 

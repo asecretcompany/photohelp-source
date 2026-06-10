@@ -44,10 +44,9 @@ actor AnalysisCacheStore {
             predicate: #Predicate { $0.key == assetID }
         )
         guard let record = try? modelContext.fetch(descriptor).first else { return nil }
-        // Stale if modification date doesn't match
-        if let cached = record.modificationDate, let current = modificationDate {
-            guard cached == current else { return nil }
-        }
+        // Stale if modification date doesn't match.
+        // Optional == Optional: nil==nil → equal (pass), nil!=non-nil → stale (evict).
+        guard record.modificationDate == modificationDate else { return nil }
         return CachedAnalysis(
             modificationDate: record.modificationDate,
             featurePrint: record.featurePrint,
@@ -63,11 +62,13 @@ actor AnalysisCacheStore {
         )
         let existing = (try? modelContext.fetch(descriptor).first)
         if let record = existing {
-            // Update in place
-            record.modificationDate = analysis.modificationDate
-            record.featurePrint = analysis.featurePrint
-            record.featurePrintCount = analysis.featurePrintCount
-            record.blurVariance = analysis.blurVariance
+            // Merge in place — only overwrite fields that the incoming analysis actually set,
+            // so a partial write (e.g. QualityEngine writing blurVariance with featurePrint: nil)
+            // does not clobber previously-stored fields.
+            if let v = analysis.modificationDate { record.modificationDate = v }
+            if let v = analysis.featurePrint      { record.featurePrint = v }
+            if let v = analysis.featurePrintCount { record.featurePrintCount = v }
+            if let v = analysis.blurVariance      { record.blurVariance = v }
         } else {
             let record = AssetAnalysisRecord(key: key)
             record.modificationDate = analysis.modificationDate
