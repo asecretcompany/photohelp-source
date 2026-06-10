@@ -596,7 +596,7 @@ struct GoogleToAppleTab: View {
                             .font(.headline)
                             .foregroundColor(.white)
                             .padding()
-                            .frame(maxWidth: .infinity, minHeight: 54)
+                            .frame(maxWidth: .infinity, minHeight: 60)
                             .background(Color.blue)
                             .cornerRadius(12)
                         }

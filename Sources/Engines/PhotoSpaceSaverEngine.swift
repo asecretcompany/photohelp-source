@@ -436,15 +436,6 @@ actor PhotoSpaceSaverEngine {
     }
 
     private func requestImageData(for asset: PHAsset) async -> Data? {
-        await withCheckedContinuation { continuation in
-            let options = PHImageRequestOptions()
-            options.isNetworkAccessAllowed = true
-            options.deliveryMode = .highQualityFormat
-            options.isSynchronous = false
-
-            PHImageManager.default().requestImageDataAndOrientation(for: asset, options: options) { data, _, _, _ in
-                continuation.resume(returning: data)
-            }
-        }
+        await AssetImageLoader.imageData(for: asset, allowNetwork: true)
     }
 }

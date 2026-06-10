@@ -55,7 +55,8 @@ struct DuplicateScannerView: View {
                                                 withAnimation {
                                                     engine.trustModeDeletedCount = n
                                                 }
-                                                DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                                                Task {
+                                                    try? await Task.sleep(for: .seconds(3))
                                                     withAnimation {
                                                         engine.trustModeDeletedCount = nil
                                                     }
