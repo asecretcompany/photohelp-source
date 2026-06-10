@@ -6,7 +6,11 @@ import Foundation
 /// Groups are keyed by a **canonical ID**: the sorted, joined `localIdentifier`s of
 /// all assets in the group. This is stable across rescans because Photos framework
 /// always returns the same identifiers for the same library items.
-final class IgnoredAssetsStore {
+///
+/// `@unchecked Sendable`: the class holds no mutable stored state of its own —
+/// all state lives in `UserDefaults` (which is thread-safe), so the shared
+/// singleton is safe to use from any actor/concurrency domain.
+final class IgnoredAssetsStore: @unchecked Sendable {
     
     enum Context: String, CaseIterable {
         case exactDuplicates = "ignored_exact_duplicates"

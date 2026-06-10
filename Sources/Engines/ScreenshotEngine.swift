@@ -63,8 +63,10 @@ actor ScreenshotEngine {
         var processedCount = 0
 
         await withTaskGroup(of: CategorizedScreenshot?.self) { group in
-            for i in 0..<min(maxConcurrent, assets.count) {
-                group.addTask { await self.processScreenshot(assets[i]) }
+            // Swift 6: capture a per-iteration `let` element, not the mutable
+            // `assets` array, inside the sending child-task closure.
+            for asset in assets.prefix(maxConcurrent) {
+                group.addTask { await self.processScreenshot(asset) }
             }
 
             var index = maxConcurrent

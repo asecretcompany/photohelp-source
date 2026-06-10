@@ -225,11 +225,14 @@ actor CompressionEngine {
         exportSession.outputFileType = .mov
         exportSession.shouldOptimizeForNetworkUse = true
 
-        // Monitor progress
+        // Monitor progress. Swift 6: the task must not capture the non-Sendable
+        // export session, so capture its Sendable `states` async sequence instead.
+        let exportStates = exportSession.states(updateInterval: 0.25)
         let progressTask = Task {
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 250_000_000)
-                progressHandler(exportSession.progress)
+            for await state in exportStates {
+                if case .exporting(let progress) = state {
+                    progressHandler(Float(progress.fractionCompleted))
+                }
             }
         }
 
@@ -304,11 +307,14 @@ actor CompressionEngine {
         exportSession.outputFileType = .mov
         exportSession.shouldOptimizeForNetworkUse = true
 
-        // Monitor progress
+        // Monitor progress. Swift 6: the task must not capture the non-Sendable
+        // export session, so capture its Sendable `states` async sequence instead.
+        let exportStates = exportSession.states(updateInterval: 0.25)
         let progressTask = Task {
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 250_000_000) // 0.25s
-                progressHandler(exportSession.progress)
+            for await state in exportStates {
+                if case .exporting(let progress) = state {
+                    progressHandler(Float(progress.fractionCompleted))
+                }
             }
         }
 
@@ -392,11 +398,14 @@ actor CompressionEngine {
         exportSession.outputFileType = .mov
         exportSession.shouldOptimizeForNetworkUse = true
 
-        // Monitor progress
+        // Monitor progress. Swift 6: the task must not capture the non-Sendable
+        // export session, so capture its Sendable `states` async sequence instead.
+        let exportStates = exportSession.states(updateInterval: 0.25)
         let progressTask = Task {
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 250_000_000) // 0.25s
-                progressHandler(exportSession.progress)
+            for await state in exportStates {
+                if case .exporting(let progress) = state {
+                    progressHandler(Float(progress.fractionCompleted))
+                }
             }
         }
 

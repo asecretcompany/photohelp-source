@@ -19,7 +19,7 @@ struct PhotoHelpApp: App {
         WindowGroup {
             Group {
                 if hasCompletedOnboarding {
-                    NavigationView {
+                    NavigationStack {
                         HomeView()
                     }
                 } else {

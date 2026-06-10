@@ -7,7 +7,9 @@ actor SimilarityEngine {
     
     /// Generates a lightweight visual fingerprint without loading the 4K original.
     /// Uses a 256x256 thumbnail to save memory and leverage the Neural Engine.
-    func generateFeaturePrint(for asset: PHAsset) async throws -> VNFeaturePrintObservation {
+    /// Swift 6: the observation is freshly created and never stored in actor state,
+    /// so it is `sending` — ownership transfers to the (main-actor) caller.
+    func generateFeaturePrint(for asset: PHAsset) async throws -> sending VNFeaturePrintObservation {
         let manager = PHImageManager.default()
         let options = PHImageRequestOptions()
         // Crucial: Grabs a small thumbnail, preventing multiple callbacks and memory spikes
@@ -64,5 +66,47 @@ actor SimilarityEngine {
         var distance: Float = 0
         try printA.computeDistance(&distance, to: printB)
         return distance < 10.0 // QA can tweak this threshold
+    }
+
+    /// Groups assets whose fingerprints are within the near-duplicate threshold.
+    /// The O(N²) pairwise comparison runs on this actor — off the main thread —
+    /// so the UI stays responsive during large-library scans.
+    /// Swift 6: the prints are non-Sendable, so the caller transfers the whole
+    /// array in via `sending` (it must not use the array afterwards).
+    func findSimilarGroups(_ featurePrints: sending [(asset: PHAsset, print: VNFeaturePrintObservation)]) -> [[PHAsset]] {
+        var matches: [[PHAsset]] = []
+        var processedAssets = Set<String>()
+
+        for i in 0..<featurePrints.count {
+            let baseItem = featurePrints[i]
+            let baseId = baseItem.asset.localIdentifier
+
+            if processedAssets.contains(baseId) { continue }
+
+            var currentMatchGroup: [PHAsset] = [baseItem.asset]
+            processedAssets.insert(baseId)
+
+            for j in (i + 1)..<featurePrints.count {
+                let compareItem = featurePrints[j]
+                let compareId = compareItem.asset.localIdentifier
+
+                if processedAssets.contains(compareId) { continue }
+
+                do {
+                    if try areVisuallySimilar(baseItem.print, compareItem.print) {
+                        currentMatchGroup.append(compareItem.asset)
+                        processedAssets.insert(compareId)
+                    }
+                } catch {
+                    print("Error computing distance: \(error)")
+                }
+            }
+
+            if currentMatchGroup.count > 1 {
+                matches.append(currentMatchGroup)
+            }
+        }
+
+        return matches
     }
 }

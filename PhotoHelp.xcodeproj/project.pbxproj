@@ -28,6 +28,7 @@
 		83139BB15B0061DA12E18EE2 /* PermissionsManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18C2639728FD46F0B60FE664 /* PermissionsManager.swift */; };
 		84DAA911B588C2ABFC497599 /* PhotoSpaceSaverEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CB5068235877CEFF577EE30 /* PhotoSpaceSaverEngine.swift */; };
 		95D1B6ECC45C166EA6F9277C /* NativePhotoPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6CA2A13B37A22870859737F /* NativePhotoPicker.swift */; };
+		A47605B5B0F4A2725911CE7A /* SmokeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2648223BF4B03CAE2F7016D /* SmokeTests.swift */; };
 		A78524EF5887F60BFC91467F /* DuplicateEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83DCA25A563B7757E28908C7 /* DuplicateEngine.swift */; };
 		A89E71D2C91D9F8716523D74 /* PhotoTidyApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = D72A9CD2634371398A05C4EC /* PhotoTidyApp.swift */; };
 		AB4301F820AC5552D529B98A /* ScreenshotPurgeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D825560F59F54DB1E9C51988 /* ScreenshotPurgeView.swift */; };
@@ -38,6 +39,16 @@
 		E4AE93C6FE56C5CEB55B0E1D /* SharingHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87C59A109C7147872BD278B4 /* SharingHelper.swift */; };
 		E525BA7C41AA6A6640BA6CE6 /* SpaceHogsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5713CBABB835347DABEBBDC0 /* SpaceHogsView.swift */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		0172191096D5B82D3B65ACB7 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4A30D107F0477A6B2699AE62 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 1860207C95DA0BBD04A3BC1E;
+			remoteInfo = PhotoHelp;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		0750EBAAE58EA7B0E6B84A43 /* GoogleBackupEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleBackupEngine.swift; sourceTree = "<group>"; };
@@ -58,7 +69,9 @@
 		83DCA25A563B7757E28908C7 /* DuplicateEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuplicateEngine.swift; sourceTree = "<group>"; };
 		87C59A109C7147872BD278B4 /* SharingHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharingHelper.swift; sourceTree = "<group>"; };
 		8DE383C73AB0578A6C3AEEC9 /* DuplicateScannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuplicateScannerView.swift; sourceTree = "<group>"; };
-		A812B7C4309F7825F65D1B05 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		98A8D28EA67F2F63665C723C /* PhotoHelpTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = PhotoHelpTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A2648223BF4B03CAE2F7016D /* SmokeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmokeTests.swift; sourceTree = "<group>"; };
+		A812B7C4309F7825F65D1B05 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		AA65FF3251ED9725455AD77E /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		AA9B0B1B82708D1616A879F8 /* SharedAlbumDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedAlbumDetailView.swift; sourceTree = "<group>"; };
 		C33DEB7FE37D8D217A0E4806 /* CompressionEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompressionEngine.swift; sourceTree = "<group>"; };
@@ -70,7 +83,7 @@
 		EC7C650AB2679A35531BAD28 /* SharedAlbumsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedAlbumsView.swift; sourceTree = "<group>"; };
 		EE666BAA640B4BC21E3D2C67 /* PhotoQualityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoQualityView.swift; sourceTree = "<group>"; };
 		F6CA2A13B37A22870859737F /* NativePhotoPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativePhotoPicker.swift; sourceTree = "<group>"; };
-		FB7E0CA46D21D43370A1CDB3 /* PhotoHelp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PhotoHelp.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		FB7E0CA46D21D43370A1CDB3 /* PhotoHelp.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = PhotoHelp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -98,8 +111,17 @@
 			isa = PBXGroup;
 			children = (
 				FB7E0CA46D21D43370A1CDB3 /* PhotoHelp.app */,
+				98A8D28EA67F2F63665C723C /* PhotoHelpTests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		8FB750BB65B097959ED4116C /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				A2648223BF4B03CAE2F7016D /* SmokeTests.swift */,
+			);
+			path = Tests;
 			sourceTree = "<group>";
 		};
 		91F8E24633E41A64CB6CBBE1 /* Managers */ = {
@@ -117,6 +139,7 @@
 			children = (
 				453A36C59075753E95A63DBB /* photoclean */,
 				C11BDB3FE83467512D0DC840 /* Sources */,
+				8FB750BB65B097959ED4116C /* Tests */,
 				7863564BFDC628EB3B2B5723 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -202,6 +225,24 @@
 			productReference = FB7E0CA46D21D43370A1CDB3 /* PhotoHelp.app */;
 			productType = "com.apple.product-type.application";
 		};
+		94D06D72385AE479BD4C6F96 /* PhotoHelpTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B49C4760DA60C38E3D8E6063 /* Build configuration list for PBXNativeTarget "PhotoHelpTests" */;
+			buildPhases = (
+				0C1E79A565430ED989143E04 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				FFECBBCE8C61E2FC11CF7495 /* PBXTargetDependency */,
+			);
+			name = PhotoHelpTests;
+			packageProductDependencies = (
+			);
+			productName = PhotoHelpTests;
+			productReference = 98A8D28EA67F2F63665C723C /* PhotoHelpTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -210,6 +251,8 @@
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+				};
 			};
 			buildConfigurationList = 5374F2D726BCD5CA170C52E3 /* Build configuration list for PBXProject "PhotoHelp" */;
 			developmentRegion = en;
@@ -229,6 +272,7 @@
 			projectRoot = "";
 			targets = (
 				1860207C95DA0BBD04A3BC1E /* PhotoHelp */,
+				94D06D72385AE479BD4C6F96 /* PhotoHelpTests */,
 			);
 		};
 /* End PBXProject section */
@@ -280,7 +324,23 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		0C1E79A565430ED989143E04 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A47605B5B0F4A2725911CE7A /* SmokeTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		FFECBBCE8C61E2FC11CF7495 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 1860207C95DA0BBD04A3BC1E /* PhotoHelp */;
+			targetProxy = 0172191096D5B82D3B65ACB7 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		382956A6229E222BE29D77C2 /* Release */ = {
@@ -289,9 +349,8 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				DEVELOPMENT_TEAM = 8J4A664WXB;
 				INFOPLIST_FILE = Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -299,6 +358,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.asecretcompany.photohelpapp;
 				PRODUCT_NAME = PhotoHelp;
 				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				VERSIONING_SYSTEM = "apple-generic";
 			};
@@ -372,9 +432,8 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				DEVELOPMENT_TEAM = 8J4A664WXB;
 				INFOPLIST_FILE = Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -382,8 +441,47 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.asecretcompany.photohelpapp;
 				PRODUCT_NAME = PhotoHelp;
 				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				VERSIONING_SYSTEM = "apple-generic";
+			};
+			name = Debug;
+		};
+		D3B959C5919A189B23422A60 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.asecretcompany.PhotoHelpTests;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PhotoHelp.app/PhotoHelp";
+			};
+			name = Release;
+		};
+		DD61F5CD99538C4456783327 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.asecretcompany.PhotoHelpTests;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PhotoHelp.app/PhotoHelp";
 			};
 			name = Debug;
 		};
@@ -459,6 +557,15 @@
 			buildConfigurations = (
 				8A8E872447D99138B8477F23 /* Debug */,
 				F9DDEE99A98F00D701AF084B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		B49C4760DA60C38E3D8E6063 /* Build configuration list for PBXNativeTarget "PhotoHelpTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DD61F5CD99538C4456783327 /* Debug */,
+				D3B959C5919A189B23422A60 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

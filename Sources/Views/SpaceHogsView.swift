@@ -447,7 +447,7 @@ struct SpaceHogsView: View {
     
     @ViewBuilder
     private var compressionSheet: some View {
-        NavigationView {
+        NavigationStack {
             VStack(spacing: 16) {
                 if isEstimating {
                     Spacer()

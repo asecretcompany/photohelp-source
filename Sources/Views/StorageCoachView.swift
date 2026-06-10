@@ -140,7 +140,7 @@ struct StorageCoachStep: View {
 }
 
 #Preview {
-    NavigationView {
+    NavigationStack {
         StorageCoachView()
     }
 }

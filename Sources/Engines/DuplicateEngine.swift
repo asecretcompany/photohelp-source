@@ -123,41 +123,11 @@ class DuplicateEngine: ObservableObject {
             }
         }
         
-        // 2. Compare distances via the SimilarityEngine actor
-        var matches: [[PHAsset]] = []
-        var processedAssets = Set<String>()
-        
-        for i in 0..<featurePrints.count {
-            let baseItem = featurePrints[i]
-            let baseId = baseItem.asset.localIdentifier
-            
-            if processedAssets.contains(baseId) { continue }
-            
-            var currentMatchGroup: [PHAsset] = [baseItem.asset]
-            processedAssets.insert(baseId)
-            
-            for j in (i + 1)..<featurePrints.count {
-                let compareItem = featurePrints[j]
-                let compareId = compareItem.asset.localIdentifier
-                
-                if processedAssets.contains(compareId) { continue }
-                
-                do {
-                    let isSimilar = try await similarityEngine.areVisuallySimilar(baseItem.print, compareItem.print)
-                    if isSimilar {
-                        currentMatchGroup.append(compareItem.asset)
-                        processedAssets.insert(compareId)
-                    }
-                } catch {
-                    print("Error computing distance: \(error)")
-                }
-            }
-            
-            if currentMatchGroup.count > 1 {
-                matches.append(currentMatchGroup)
-            }
-        }
-        
+        // 2. Compare distances via the SimilarityEngine actor.
+        // Swift 6: the prints are non-Sendable, so the array is transferred
+        // (`sending`) into the actor, which runs the O(N²) loop off the main thread.
+        let matches = await similarityEngine.findSimilarGroups(featurePrints)
+
         // Filter out ignored groups
         self.nearMatches = matches.filter { group in
             let ids = group.map { $0.localIdentifier }

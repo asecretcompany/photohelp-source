@@ -41,7 +41,11 @@ class GoogleBackupEngine: ObservableObject {
         }
     }
     
-    /// Represents a media item from the Google Photos Picker API
+    /// Represents a media item from the Google Photos Picker API.
+    /// Swift 6: `@MainActor` makes the class implicitly Sendable (its mutable
+    /// state is protected by the main actor), so it can be captured by the
+    /// concurrent thumbnail-loading child tasks. All users are SwiftUI views.
+    @MainActor
     class GoogleMediaItem: Identifiable, ObservableObject {
         let id: String
         let mimeType: String

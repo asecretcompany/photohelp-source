@@ -154,7 +154,7 @@ struct FeatureCard: View {
 }
 
 #Preview {
-    NavigationView {
+    NavigationStack {
         HomeView()
     }
 }

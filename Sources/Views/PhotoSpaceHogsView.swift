@@ -779,7 +779,7 @@ struct BurstDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             VStack(spacing: 16) {
                 Text("\(group.assets.count) photos in burst")
                     .font(.headline)

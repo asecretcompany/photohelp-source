@@ -82,8 +82,10 @@ actor QualityEngine {
         var processedCount = 0
 
         await withTaskGroup(of: QualityIssue?.self) { group in
-            for i in 0..<min(maxConcurrent, assets.count) {
-                group.addTask { await self.analyzeBlur(asset: assets[i]) }
+            // Swift 6: capture a per-iteration `let` element, not the mutable
+            // `assets` array, inside the sending child-task closure.
+            for asset in assets.prefix(maxConcurrent) {
+                group.addTask { await self.analyzeBlur(asset: asset) }
             }
 
             var index = maxConcurrent
@@ -141,8 +143,10 @@ actor QualityEngine {
         var processedCount = 0
 
         await withTaskGroup(of: QualityIssue?.self) { group in
-            for i in 0..<min(maxConcurrent, assets.count) {
-                group.addTask { await self.analyzeEyesClosed(asset: assets[i]) }
+            // Swift 6: capture a per-iteration `let` element, not the mutable
+            // `assets` array, inside the sending child-task closure.
+            for asset in assets.prefix(maxConcurrent) {
+                group.addTask { await self.analyzeEyesClosed(asset: asset) }
             }
 
             var index = maxConcurrent

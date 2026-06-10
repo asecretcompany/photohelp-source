@@ -5,7 +5,7 @@ targets:
   PhotoHelp:
     type: application
     platform: iOS
-    deploymentTarget: "16.0"
+    deploymentTarget: "26.0"
     configFiles:
       Debug: Version.xcconfig
       Release: Version.xcconfig
@@ -14,6 +14,7 @@ targets:
       PRODUCT_NAME: PhotoHelp
       TARGETED_DEVICE_FAMILY: "1,2"
       VERSIONING_SYSTEM: "apple-generic"
+      SWIFT_VERSION: "6.0"
     sources: [Sources]
     info:
       path: Info.plist
@@ -40,6 +41,26 @@ targets:
         GIDClientID: "18659882217-is8l5a84mrv61fnqv2kvlo2cd00g5p92.apps.googleusercontent.com"
     dependencies:
       - package: GoogleSignIn
+  PhotoHelpTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources: [Tests]
+    settings:
+      SWIFT_VERSION: "6.0"
+      GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - target: PhotoHelp
+schemes:
+  PhotoHelp:
+    build:
+      targets:
+        PhotoHelp: all
+    run:
+      config: Debug
+    test:
+      targets:
+        - PhotoHelpTests
 packages:
   GoogleSignIn:
     url: https://github.com/google/GoogleSignIn-iOS.git
