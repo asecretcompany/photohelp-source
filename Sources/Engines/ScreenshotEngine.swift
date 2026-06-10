@@ -114,10 +114,10 @@ actor ScreenshotEngine {
             }
         }
 
-        // Request a 512x512 thumbnail for OCR (screenshots have small text)
+        // Request a 1280x1280 thumbnail for OCR (screenshots have small text)
         guard let image = await AssetImageLoader.thumbnail(
             for: asset,
-            targetSize: CGSize(width: 512, height: 512),
+            targetSize: CGSize(width: 1280, height: 1280),
             allowNetwork: false
         ) else {
             return CategorizedScreenshot(

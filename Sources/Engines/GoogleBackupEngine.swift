@@ -2,6 +2,7 @@ import Foundation
 import Photos
 import GoogleSignIn
 import UIKit
+import UniformTypeIdentifiers
 
 /// Handles bidirectional photo transfers between Apple Photos and Google Photos.
 /// Google Photos API strictly prohibits deletion — transfers are always copies.
@@ -180,7 +181,7 @@ class GoogleBackupEngine: ObservableObject {
     func uploadToGoogle(assets: [PHAsset]) async {
         // Lazy auth: prompt sign-in only when user actually tries to upload
         guard await ensureGoogleSignIn() else { return }
-        
+
         let accessToken: String
         do {
             accessToken = try await getAccessToken()
@@ -188,32 +189,34 @@ class GoogleBackupEngine: ObservableObject {
             state = .error("Could not get Google credentials: \(error.localizedDescription)")
             return
         }
-        
+
         let total = assets.count
-        var successCount = 0
+        var uploadedItems: [(uploadToken: String, filename: String)] = []
         var failCount = 0
-        
+
+        // Phase 1: Upload raw bytes for each asset
         for (index, asset) in assets.enumerated() {
             state = .uploading(current: index + 1, total: total)
-            
-            guard let imageData = await fetchImageData(for: asset) else {
+
+            guard let exported = await exportResourceToTempFile(asset: asset) else {
                 failCount += 1
                 continue
             }
-            
-            guard let uploadToken = await uploadBytes(imageData, accessToken: accessToken) else {
+
+            defer { try? FileManager.default.removeItem(at: exported.url) }
+
+            guard let uploadToken = await uploadFile(at: exported.url, mimeType: exported.mimeType, accessToken: accessToken) else {
                 failCount += 1
                 continue
             }
-            
-            let created = await createMediaItem(uploadToken: uploadToken, accessToken: accessToken, filename: asset.localIdentifier)
-            if created {
-                successCount += 1
-            } else {
-                failCount += 1
-            }
+
+            uploadedItems.append((uploadToken: uploadToken, filename: exported.filename))
         }
-        
+
+        // Phase 2: Create all media items in one batched call
+        let successCount = await batchCreateMediaItems(items: uploadedItems, accessToken: accessToken)
+        failCount += uploadedItems.count - successCount
+
         state = .completed(successCount: successCount, failCount: failCount)
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     }
@@ -572,81 +575,103 @@ class GoogleBackupEngine: ObservableObject {
     }
     
     // MARK: - Upload Helpers
-    
-    private func fetchImageData(for asset: PHAsset) async -> Data? {
-        return await withCheckedContinuation { continuation in
-            let options = PHImageRequestOptions()
-            options.isSynchronous = false
-            options.deliveryMode = .highQualityFormat
-            options.isNetworkAccessAllowed = true
-            
-            PHImageManager.default().requestImageDataAndOrientation(for: asset, options: options) { data, _, _, info in
-                if let error = info?[PHImageErrorKey] as? Error {
-                    print("Error fetching image data: \(error)")
-                    continuation.resume(returning: nil)
-                    return
-                }
-                continuation.resume(returning: data)
-            }
-        }
-    }
-    
-    private func uploadBytes(_ data: Data, accessToken: String) async -> String? {
-        guard let url = URL(string: "https://photoslibrary.googleapis.com/v1/uploads") else { return nil }
-        
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
-        request.setValue("raw", forHTTPHeaderField: "X-Goog-Upload-Protocol")
-        request.timeoutInterval = 60
-        request.httpBody = data
-        
+
+    /// Exports an asset's original resource to a temporary file.
+    /// Prefers video resources over photo resources to support HEVC and other formats.
+    private func exportResourceToTempFile(asset: PHAsset) async -> (url: URL, filename: String, mimeType: String)? {
+        let resources = PHAssetResource.assetResources(for: asset)
+
+        // Pick the right resource: original video, full-size video, or original photo
+        let resource = resources.first(where: { $0.type == .video })
+            ?? resources.first(where: { $0.type == .fullSizeVideo })
+            ?? resources.first(where: { $0.type == .photo })
+            ?? resources.first
+
+        guard let resource else { return nil }
+
+        let filename = resource.originalFilename
+        let mimeType = UTType(resource.uniformTypeIdentifier)?.preferredMIMEType ?? "application/octet-stream"
+        let ext = URL(fileURLWithPath: filename).pathExtension
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("upload_\(UUID().uuidString).\(ext)")
+
+        let options = PHAssetResourceRequestOptions()
+        options.isNetworkAccessAllowed = true
+
         do {
-            let (responseData, response) = try await URLSession.shared.data(for: request)
-            guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
-                print("Upload failed with status: \((response as? HTTPURLResponse)?.statusCode ?? -1)")
-                return nil
-            }
-            return String(data: responseData, encoding: .utf8)
+            try await PHAssetResourceManager.default().writeData(for: resource, toFile: tempURL, options: options)
+            return (tempURL, filename, mimeType)
         } catch {
-            print("Upload network error: \(error)")
             return nil
         }
     }
-    
-    private func createMediaItem(uploadToken: String, accessToken: String, filename: String) async -> Bool {
-        guard let url = URL(string: "https://photoslibrary.googleapis.com/v1/mediaItems:batchCreate") else { return false }
-        
-        let body: [String: Any] = [
-            "newMediaItems": [
-                [
-                    "description": "Uploaded by PhotoHelp",
-                    "simpleMediaItem": [
-                        "uploadToken": uploadToken,
-                        "fileName": "PhotoHelp_\(filename.prefix(20)).jpg"
-                    ]
-                ]
-            ]
-        ]
-        
-        var request = URLRequest(url: url)
+
+    private func uploadFile(at url: URL, mimeType: String, accessToken: String) async -> String? {
+        guard let uploadURL = URL(string: "https://photoslibrary.googleapis.com/v1/uploads") else { return nil }
+
+        var request = URLRequest(url: uploadURL)
         request.httpMethod = "POST"
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.timeoutInterval = 30
-        
+        request.setValue(mimeType, forHTTPHeaderField: "Content-Type")
+        request.setValue("raw", forHTTPHeaderField: "X-Goog-Upload-Protocol")
+        request.timeoutInterval = 120  // longer for videos
+
         do {
-            request.httpBody = try JSONSerialization.data(withJSONObject: body)
-            let (_, response) = try await URLSession.shared.data(for: request)
-            guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
-                print("Create media item failed: \((response as? HTTPURLResponse)?.statusCode ?? -1)")
-                return false
-            }
-            return true
+            let (responseData, response) = try await URLSession.shared.upload(for: request, fromFile: url)
+            guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else { return nil }
+            return String(data: responseData, encoding: .utf8)
         } catch {
-            print("Create media item error: \(error)")
-            return false
+            return nil
         }
+    }
+
+    private func batchCreateMediaItems(
+        items: [(uploadToken: String, filename: String)],
+        accessToken: String
+    ) async -> Int {
+        guard !items.isEmpty,
+              let url = URL(string: "https://photoslibrary.googleapis.com/v1/mediaItems:batchCreate") else { return 0 }
+
+        var created = 0
+        let chunks = stride(from: 0, to: items.count, by: 50).map { Array(items[$0..<min($0 + 50, items.count)]) }
+
+        for chunk in chunks {
+            let body: [String: Any] = [
+                "newMediaItems": chunk.map { item in
+                    [
+                        "description": "Uploaded by PhotoHelp",
+                        "simpleMediaItem": [
+                            "uploadToken": item.uploadToken,
+                            "fileName": item.filename
+                        ]
+                    ]
+                }
+            ]
+
+            var request = URLRequest(url: url)
+            request.httpMethod = "POST"
+            request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.timeoutInterval = 30
+
+            do {
+                request.httpBody = try JSONSerialization.data(withJSONObject: body)
+                let (responseData, response) = try await URLSession.shared.data(for: request)
+                guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
+                    print("batchCreate failed: \((response as? HTTPURLResponse)?.statusCode ?? -1)")
+                    continue
+                }
+                // Count how many were successfully created
+                if let json = try? JSONSerialization.jsonObject(with: responseData) as? [String: Any],
+                   let newItems = json["newMediaItems"] as? [[String: Any]] {
+                    created += newItems.filter { ($0["status"] as? [String: Any])?["code"] as? Int == nil }.count
+                } else {
+                    created += chunk.count  // assume success if we can't parse
+                }
+            } catch {
+                print("batchCreate error: \(error)")
+            }
+        }
+        return created
     }
 }

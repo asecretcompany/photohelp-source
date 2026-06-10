@@ -182,7 +182,7 @@ struct AppleToGoogleTab: View {
         ScrollView {
             // Toolbar
             HStack {
-                Text("\(allPhotos.count) photos")
+                Text("\(allPhotos.count) items")
                     .font(.caption)
                     .foregroundColor(.secondary)
                 Spacer()
@@ -337,7 +337,7 @@ struct AppleToGoogleTab: View {
                         .frame(width: 80, height: 80)
                         .clipped()
                         .cornerRadius(4)
-                    
+
                     // Always-visible selection indicator
                     Image(systemName: selectedIds.contains(asset.localIdentifier)
                           ? "checkmark.circle.fill" : "circle")
@@ -345,6 +345,21 @@ struct AppleToGoogleTab: View {
                         .foregroundColor(selectedIds.contains(asset.localIdentifier) ? .blue : .white)
                         .shadow(color: .black.opacity(0.5), radius: 1, x: 0, y: 1)
                         .padding(4)
+                }
+                .overlay(alignment: .bottomLeading) {
+                    // Duration badge for videos
+                    if asset.mediaType == .video {
+                        let minutes = Int(asset.duration / 60)
+                        let seconds = Int(asset.duration.truncatingRemainder(dividingBy: 60))
+                        Text("\(minutes):\(String(format: "%02d", seconds))")
+                            .font(.caption2.bold())
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 2)
+                            .background(Color.black.opacity(0.6))
+                            .clipShape(RoundedRectangle(cornerRadius: 3))
+                            .padding(4)
+                    }
                 }
                 .overlay(
                     RoundedRectangle(cornerRadius: 4)
@@ -360,7 +375,6 @@ struct AppleToGoogleTab: View {
     
     private func loadLibraryPhotos() {
         let options = PHFetchOptions()
-        options.predicate = NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
         options.fetchLimit = 100
         let result = PHAsset.fetchAssets(with: options)
@@ -384,7 +398,6 @@ struct AppleToGoogleTab: View {
     
     private func loadAlbumPhotos(_ album: PHAssetCollection) {
         let options = PHFetchOptions()
-        options.predicate = NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
         let result = PHAsset.fetchAssets(in: album, options: options)
         var photos: [PHAsset] = []
