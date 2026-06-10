@@ -10,10 +10,16 @@ struct DuplicateScannerView: View {
     var body: some View {
         VStack {
             if engine.isScanning {
-                ProgressView("Scanning Your Library...")
-                    .progressViewStyle(CircularProgressViewStyle())
-                    .scaleEffect(1.5)
-                    .padding()
+                VStack(spacing: 8) {
+                    ProgressView(value: engine.scanProgress)
+                        .progressViewStyle(.linear)
+                        .padding(.horizontal)
+                    Text(engine.scanProgress < 0.01 ? "Starting scan…" :
+                         "Scanning… \(Int(engine.scanProgress * 100))%")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                }
+                .padding()
             } else if engine.exactDuplicates.isEmpty && engine.nearMatches.isEmpty {
                 VStack(spacing: 20) {
                     Image(systemName: "photo.badge.checkmark")
