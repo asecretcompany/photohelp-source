@@ -69,6 +69,12 @@ enum AssetImageLoader {
                         resumed = true
                         continuation.resume(returning: image)
                     }
+                    // Residual risk (allowNetwork: true): if iOS sends a degraded callback
+                    // followed by an implicit cancellation that does NOT set
+                    // PHImageCancelledKey, the continuation will never be resumed and the
+                    // caller will hang. This is an OS-level edge case with no clean fix
+                    // short of a timeout wrapper — callers on the network path should be
+                    // aware of this possibility.
                     // Otherwise skip — wait for the non-degraded final delivery
                     return
                 }
@@ -91,7 +97,7 @@ enum AssetImageLoader {
         allowNetwork: Bool = true
     ) async -> Data? {
         let options = PHImageRequestOptions()
-        options.deliveryMode = .fastFormat
+        options.deliveryMode = .highQualityFormat
         options.isNetworkAccessAllowed = allowNetwork
         options.isSynchronous = false
 
