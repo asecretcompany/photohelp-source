@@ -97,7 +97,7 @@
 		98A8D28EA67F2F63665C723C /* PhotoHelpTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = PhotoHelpTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A2648223BF4B03CAE2F7016D /* SmokeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmokeTests.swift; sourceTree = "<group>"; };
 		A46AA363BEDFE89619BC8F3E /* BestShotScorer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BestShotScorer.swift; sourceTree = "<group>"; };
-		A812B7C4309F7825F65D1B05 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		A812B7C4309F7825F65D1B05 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		A98D7CE004BAB784370CBE43 /* IgnoredAssetsStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IgnoredAssetsStoreTests.swift; sourceTree = "<group>"; };
 		AA65FF3251ED9725455AD77E /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		AA9B0B1B82708D1616A879F8 /* SharedAlbumDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedAlbumDetailView.swift; sourceTree = "<group>"; };
@@ -114,7 +114,7 @@
 		EE666BAA640B4BC21E3D2C67 /* PhotoQualityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoQualityView.swift; sourceTree = "<group>"; };
 		F5744DEAF06FF2082B68A152 /* BestShotScorerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BestShotScorerTests.swift; sourceTree = "<group>"; };
 		F6CA2A13B37A22870859737F /* NativePhotoPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativePhotoPicker.swift; sourceTree = "<group>"; };
-		FB7E0CA46D21D43370A1CDB3 /* PhotoHelp.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = PhotoHelp.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		FB7E0CA46D21D43370A1CDB3 /* PhotoHelp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PhotoHelp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		FCC8218EB1BF48C34E9DA213 /* DuplicateScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuplicateScanner.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -423,6 +423,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				MARKETING_VERSION = 1.0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.asecretcompany.photohelpapp;
 				PRODUCT_NAME = PhotoHelp;
 				SDKROOT = iphoneos;
@@ -507,6 +508,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
+				MARKETING_VERSION = 1.0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.asecretcompany.photohelpapp;
 				PRODUCT_NAME = PhotoHelp;
 				SDKROOT = iphoneos;
