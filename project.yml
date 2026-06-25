@@ -1,6 +1,6 @@
 name: PhotoHelp
 options:
-  bundleIdPrefix: com.asecretcompany
+  bundleIdPrefix: com.example
 targets:
   PhotoHelp:
     type: application
@@ -10,12 +10,12 @@ targets:
       Debug: Version.xcconfig
       Release: Version.xcconfig
     settings:
-      PRODUCT_BUNDLE_IDENTIFIER: com.asecretcompany.photohelpapp
+      PRODUCT_BUNDLE_IDENTIFIER: com.example.photohelpapp
       PRODUCT_NAME: PhotoHelp
       TARGETED_DEVICE_FAMILY: "1,2"
       VERSIONING_SYSTEM: "apple-generic"
       SWIFT_VERSION: "6.0"
-      DEVELOPMENT_TEAM: 8J4A664WXB
+      # DEVELOPMENT_TEAM: Set your own Apple Development Team ID here or via local.xcconfig
     sources: [Sources]
     info:
       path: Info.plist
@@ -38,8 +38,8 @@ targets:
         CFBundleURLTypes:
           - CFBundleTypeRole: Editor
             CFBundleURLSchemes:
-              - "com.googleusercontent.apps.18659882217-is8l5a84mrv61fnqv2kvlo2cd00g5p92"
-        GIDClientID: "18659882217-is8l5a84mrv61fnqv2kvlo2cd00g5p92.apps.googleusercontent.com"
+              - "com.googleusercontent.apps.YOUR_GID_CLIENT_ID"
+        GIDClientID: "YOUR_GID_CLIENT_ID.apps.googleusercontent.com"
     dependencies:
       - package: GoogleSignIn
   PhotoHelpTests:

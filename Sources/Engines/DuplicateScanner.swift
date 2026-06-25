@@ -120,10 +120,13 @@ actor DuplicateScanner {
             }
         }
 
+        // TaskGroup delivers results in completion order, not fetch order.
+        // TimeBuckets requires sorted-by-date input, so re-sort here.
+        prints.sort { ($0.asset.creationDate ?? .distantPast) < ($1.asset.creationDate ?? .distantPast) }
+
         // Time-bucketed candidate pairs (O(N) sliding window)
         let dates = prints.map { $0.asset.creationDate ?? Date.distantPast }
-        // prints is sorted by creationDate (inherited from fetch sort order)
-        let pairs = TimeBuckets.candidatePairs(dates: dates, windowSeconds: 60)
+        let pairs = TimeBuckets.candidatePairs(dates: dates, windowSeconds: 300)
 
         // Greedy grouping: union-find style
         var groupOf: [Int: Int] = [:]  // index → group representative index

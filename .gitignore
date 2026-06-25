@@ -8,6 +8,7 @@
 .swiftpm/
 .gemini
 .gemini/
+.claude
 migrate_working_dir/
 antigravity
 
@@ -65,6 +66,12 @@ linux/flutter/ephemeral/
 secrets.json
 antigravity/
 */build/
-test_mcp.mjs# Xcode user data
+test_mcp.mjs
+# Xcode user data
 *.xcuserstate
 xcuserdata/
+
+# App Store marketing images
+photohelp.jpg
+photohelp1m.jpg
+photohelp_inapp.jpg

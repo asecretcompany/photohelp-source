@@ -25,14 +25,14 @@
 			<string>Editor</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>com.googleusercontent.apps.18659882217-is8l5a84mrv61fnqv2kvlo2cd00g5p92</string>
+				<string>com.googleusercontent.apps.YOUR_GID_CLIENT_ID</string>
 			</array>
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>GIDClientID</key>
-	<string>18659882217-is8l5a84mrv61fnqv2kvlo2cd00g5p92.apps.googleusercontent.com</string>
+	<string>YOUR_GID_CLIENT_ID.apps.googleusercontent.com</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSPhotoLibraryAddUsageDescription</key>
